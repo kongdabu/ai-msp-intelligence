@@ -6,6 +6,7 @@ import Toaster from './components/common/Toaster'
 import AuthGate from './components/common/AuthGate'
 import WorkbenchHome from './pages/WorkbenchHome'
 import Engagements from './pages/Engagements'
+import EngagementDetail from './pages/EngagementDetail'
 import PatternsArchive from './pages/PatternsArchive'
 import Radar from './pages/Radar'
 import StrategyReports from './pages/StrategyReports'
@@ -76,6 +77,7 @@ export default function App() {
             <Routes>
               <Route path="/" element={<WorkbenchHome />} />
               <Route path="/engagements" element={<Engagements />} />
+              <Route path="/engagements/:id" element={<EngagementDetail />} />
               <Route path="/patterns" element={<PatternsArchive />} />
               <Route path="/radar" element={<Radar />} />
               <Route path="/strategy-reports" element={<StrategyReports />} />

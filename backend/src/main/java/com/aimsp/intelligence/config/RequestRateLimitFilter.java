@@ -66,7 +66,12 @@ public class RequestRateLimitFilter extends OncePerRequestFilter {
 
     private boolean isManualJobRequest(HttpServletRequest request) {
         if (!"POST".equalsIgnoreCase(request.getMethod())) return false;
-        return switch (request.getRequestURI()) {
+        String uri = request.getRequestURI();
+        if (uri != null && uri.startsWith("/api/engagements/")
+                && (uri.endsWith("/brief") || uri.endsWith("/analyze") || uri.endsWith("/generate") || uri.endsWith("/qa"))) {
+            return true;
+        }
+        return switch (uri) {
             case "/api/articles/crawl", "/api/insights/generate", "/api/trends/generate",
                     "/api/radar/weekly-briefs/generate", "/api/radar/collect" -> true;
             default -> false;
