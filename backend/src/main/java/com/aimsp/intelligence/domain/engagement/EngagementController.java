@@ -14,6 +14,7 @@ import java.util.List;
 public class EngagementController {
 
     private final EngagementService engagementService;
+    private final EngagementExportService exportService;
 
     @GetMapping("/dashboard")
     public ResponseEntity<FdeDto.WorkbenchDashboardResponse> getDashboard() {
@@ -49,5 +50,12 @@ public class EngagementController {
     public ResponseEntity<Void> deleteEngagement(@PathVariable Long id) {
         engagementService.deleteEngagement(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{id}/export/markdown")
+    public ResponseEntity<EngagementExportService.ExportResult> exportMarkdown(
+            @PathVariable Long id,
+            @RequestParam(required = false) Long revisionId) {
+        return ResponseEntity.ok(exportService.exportMarkdown(id, revisionId));
     }
 }

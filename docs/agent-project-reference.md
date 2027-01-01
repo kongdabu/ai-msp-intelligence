@@ -6,33 +6,35 @@
 
 ## 목적
 
-한국 금융·공공 엔터프라이즈 시장을 대상으로 하는 AI 전략팀의 AI 생태계·서비스 사업모델 모니터링 플랫폼이다. Frontier AI Labs, CSP·플랫폼 사업자, 글로벌/국내 컨설팅펌 및 SI·MSP 동향, FDE·RDE·ODE 딜리버리 모델, AI 과금 체계(AI Pricing), Agentic AI·AIOps 동향을 자동 수집하고 Gemini로 분석한다.
+한국 금융·공공·엔터프라이즈 시장을 대상으로 하는 FDE(Forward Deployed Engineer)의 고객 AX 과제 실무 워크벤치(**FDE Workbench**)이자 산업 동향 인텔리전스 플랫폼이다. 고객 과제(Engagement)를 중심으로 고객 Facing(이해관계자·AI 미팅 브리프·미팅 메모 구조화·액션), 업무 분석(As-Is 프로세스·AI 유스케이스·2×2 매트릭스·요구사항), Agentic 아키텍처 상세설계(OSS / AWS·Azure·GCP / GCP+OSS 멀티 옵션 비교, HLD+LLD·Mermaid·크리틱 검증, 현황·질문 기반 불변 버전·이력관리, ADR·레퍼런스 패턴)를 수행한다.
 
 ## 기술 구성
 
-- Backend: Java 21, Spring Boot 3.3.5, Gradle, JPA/Hibernate, Flyway
+- Backend: Java 21, Spring Boot 3.3.5, Gradle, JPA/Hibernate, Flyway (V25~V27 FDE 도메인 포함)
 - Database: 로컬 H2 / 운영 Supabase PostgreSQL
-- AI: Google Gemini API (`gemini-3.5-flash-lite`), OkHttp
-- Frontend: React 18, TypeScript strict mode, Vite, Tailwind CSS, TanStack Query, Zustand
+- AI: Google Gemini API (`gemini-3.5-flash-lite`), OkHttp, `PrivacyMaskingHelper`(고객사·인명 자동 가명 처리)
+- Frontend: React 18, TypeScript strict mode, Vite, Tailwind CSS, TanStack Query, Zustand, Recharts, Mermaid
+- 보안: `API_SECRET_TOKEN` 설정 시 공개 화이트리스트(`/api/admin/auth-status`, `OPTIONS`, `/actuator/health`) 제외 `/api/**` 전체(조회 포함) 인증 적용 + 프런트 Fail-closed `AuthGate`
 - 배포: Render(백엔드 Docker), Vercel(프런트엔드)
 
 ## 주요 구조
 
 ```
 backend/src/main/java/com/aimsp/intelligence/
-├── ai/           # Gemini 클라이언트(Rate Limit/쿨다운), 작업 코디네이터, 요약·인사이트·데일리 브리핑·트렌드 생성기
+├── ai/           # GeminiApiClient, GeminiWorkCoordinator, PrivacyMaskingHelper, MeetingBriefGenerator, MeetingNoteAnalyzer, UseCaseGenerator, RequirementGenerator, ArchitectureAgentOrchestrator, Summary/Insight/StrategyReport/TrendNews 생성기
 ├── crawler/      # 공식 사이트 크롤러, 수집 오케스트레이터, 백그라운드 작업 관리
-├── config/       # Gemini, CORS, API 토큰, 스케줄 설정, 로깅
-├── domain/       # article, radar, radarreport, strategy, insight, trend, config
-├── dto/          # API 요청/응답 DTO (RadarDto, TrendNewsDto 등 포함)
-└── exception/    # 전역 예외 처리 (AiApiUnavailableException 등)
+├── config/       # AppConfig, ApiTokenFilter(전체 API 인증), RequestRateLimitFilter, CorsConfig, SchedulerConfig, TaskExecutionLogger
+├── domain/       # engagement(고객 과제·보고서 내보내기), facing(이해관계자·미팅·액션), analysis(As-Is 프로세스·유스케이스·요구사항), architecture(Agentic 상세설계 잡·불변 버전·Q&A·ADR·패턴/아카이브), radar, radarreport, strategy, article, insight, trend, config
+├── dto/          # FdeDto, AnalysisDto, ArchitectureDto, RadarDto 등
+└── exception/    # 전역 예외 처리 (AiApiUnavailableException, 409 Conflict 등)
 
 frontend/src/
-├── components/   # article, insight, trend, dashboard, layout, common
-├── hooks/        # React Query 기반 API 조회 및 뮤테이션 훅
-├── pages/        # Radar, StrategyReports, StoredRadarReports, Insights, Trends, Dashboard, Articles, SavedArticles, Saved, WatchListSettings, Settings
-├── store/        # Zustand 상태 관리
-└── types/        # TypeScript 공통 타입
+├── components/   # fde(CustomerFacingTab, BusinessAnalysisTab, ArchitectureTab), layout, common(AuthGate, AdminAuthModal, MermaidDiagram, Toaster)
+├── hooks/        # useFdeEngagements, useFdeAnalysis, useFdeArchitecture, useRadar, useStoredRadarReports, useStrategyReports, useSystemConfig
+├── pages/        # WorkbenchHome, Engagements, EngagementDetail, PatternsArchive, Radar, StrategyReports, StoredRadarReports, WatchListSettings, Settings
+├── store/        # Zustand (authStore, toastStore)
+├── utils/        # reportExport (Markdown / Word 내보내기)
+└── types/        # TypeScript 공통 타입 (fde.ts, index.ts)
 ```
 
 ## 핵심 도메인 및 동작

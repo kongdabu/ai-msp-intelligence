@@ -19,6 +19,7 @@ import {
   Plus,
   Trash2,
   ArrowUpRight,
+  Download,
 } from 'lucide-react'
 import {
   useAdrs,
@@ -45,6 +46,8 @@ import {
   ArchitectureRevision,
 } from '../../types/fde'
 import MermaidDiagram from '../common/MermaidDiagram'
+import { exportEngagementReport } from '../../utils/reportExport'
+import { useToastStore } from '../../store/toastStore'
 
 interface Props {
   engagementId: number
@@ -52,6 +55,7 @@ interface Props {
 
 export default function ArchitectureTab({ engagementId }: Props) {
   const qc = useQueryClient()
+  const showToast = useToastStore((s) => s.showToast)
   const { data: revisions = [] } = useArchitectureRevisions(engagementId)
   const { data: jobStatus } = useDesignJobStatus(engagementId)
   const { data: adrs = [] } = useAdrs(engagementId)
@@ -571,6 +575,18 @@ export default function ArchitectureTab({ engagementId }: Props) {
                       <option key={st} value={st}>상태: {ARCH_STATUS_LABELS[st]}</option>
                     ))}
                   </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void exportEngagementReport(engagementId, 'md', selectedRevision.id)
+                        .then(() => showToast(`v${selectedRevision.versionNo} 상세설계서를 다운로드했습니다.`, 'success'))
+                        .catch(() => showToast('상세설계서 내보내기에 실패했습니다.', 'error'))
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                    title="이 버전 상세설계서 Markdown 다운로드"
+                  >
+                    <Download size={13} /> v{selectedRevision.versionNo} 내보내기
+                  </button>
                   <button
                     type="button"
                     disabled={promotePattern.isPending}

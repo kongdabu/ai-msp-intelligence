@@ -8,6 +8,7 @@ import {
   LayoutGrid,
   Shield,
   Trash2,
+  Download,
 } from 'lucide-react'
 import {
   useDeleteEngagement,
@@ -25,6 +26,8 @@ import {
 import CustomerFacingTab from '../components/fde/CustomerFacingTab'
 import BusinessAnalysisTab from '../components/fde/BusinessAnalysisTab'
 import ArchitectureTab from '../components/fde/ArchitectureTab'
+import { exportEngagementReport } from '../utils/reportExport'
+import { useToastStore } from '../store/toastStore'
 
 type WorkspaceTab = 'overview' | 'facing' | 'analysis' | 'architecture'
 
@@ -37,6 +40,20 @@ export default function EngagementDetail() {
   const { data: engagement, isLoading } = useEngagement(engagementId)
   const updateEngagement = useUpdateEngagement(engagementId)
   const deleteEngagement = useDeleteEngagement()
+  const showToast = useToastStore((s) => s.showToast)
+  const [exporting, setExporting] = useState(false)
+
+  const handleExport = async (format: 'md' | 'doc') => {
+    setExporting(true)
+    try {
+      await exportEngagementReport(engagementId, format)
+      showToast(`${format === 'md' ? 'Markdown' : 'Word(.doc)'} 보고서를 다운로드했습니다.`, 'success')
+    } catch {
+      showToast('보고서 내보내기에 실패했습니다.', 'error')
+    } finally {
+      setExporting(false)
+    }
+  }
 
   if (isLoading) {
     return (
@@ -112,7 +129,25 @@ export default function EngagementDetail() {
             )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={() => void handleExport('md')}
+              className="inline-flex items-center gap-1 rounded-xl border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              title="과제 종합 보고서 Markdown 내보내기"
+            >
+              <Download size={13} /> MD
+            </button>
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={() => void handleExport('doc')}
+              className="inline-flex items-center gap-1 rounded-xl border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+              title="과제 종합 보고서 MS Word(.doc) 내보내기"
+            >
+              <Download size={13} /> Word
+            </button>
             <select
               value={engagement.stage}
               onChange={(e) => void handleStageChange(e.target.value as EngagementStage)}
