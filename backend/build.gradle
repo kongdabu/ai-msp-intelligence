@@ -58,12 +58,12 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
-    // Java 21+ 환경에서 Mockito ByteBuddy 에이전트가 안정적으로 로드되도록 명시
+    // Java 21+ 환경에서 Mockito ByteBuddy 에이전트가 CDS와 충돌 없이 결정적으로 로드되도록 명시
     doFirst {
         def agentJar = configurations.testRuntimeClasspath.find { it.name.startsWith('byte-buddy-agent') }
         if (agentJar != null) {
             jvmArgs "-javaagent:${agentJar.absolutePath}"
         }
-        jvmArgs '-XX:+EnableDynamicAgentLoading'
+        jvmArgs '-XX:+EnableDynamicAgentLoading', '-Xshare:off'
     }
 }

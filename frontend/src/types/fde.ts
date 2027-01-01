@@ -355,3 +355,193 @@ export const REQ_TYPE_LABELS: Record<RequirementType, string> = {
   DATA: '데이터 (DAT)',
 }
 
+// ── 3단계: Agentic 아키텍처 · 불변 버전관리 · 이력/패턴 타입 ──
+
+export type ArchStackOption = 'AUTO' | 'OSS_OPTIMAL' | 'AWS_NATIVE' | 'AZURE_NATIVE' | 'GCP_NATIVE' | 'GCP_OSS_HYBRID'
+export type ArchRevisionStatus = 'DRAFT' | 'REVIEWED' | 'PROPOSED' | 'ARCHIVED'
+export type ArchTriggerType = 'INITIAL' | 'CONTEXT_UPDATE' | 'QUESTION' | 'REFINEMENT' | 'BRANCH'
+
+export interface ArchOptionMatrixItem {
+  optionCode?: string
+  optionName?: string
+  fitScore?: number
+  recommended?: boolean
+  coreStack?: string[]
+  estimatedMonthlyCost?: string
+  buildDuration?: string
+  securityCompliance?: string
+  vendorLockIn?: string
+  opsComplexity?: string
+  pros?: string
+  cons?: string
+  bestFor?: string
+}
+
+export interface MermaidDiagramItem {
+  title?: string
+  type?: string
+  code?: string
+}
+
+export interface ArchComplianceItem {
+  category?: string
+  item?: string
+  status?: string
+  designEvidence?: string
+}
+
+export interface ArchTraceItem {
+  timestamp?: string
+  step?: string
+  detail?: string
+}
+
+export interface ArchitectureRevision {
+  id: number
+  engagementId: number
+  clientName: string | null
+  engagementTitle: string | null
+  industry: string | null
+  versionNo: number
+  parentRevisionId: number | null
+  title: string
+  status: ArchRevisionStatus
+  triggerType: ArchTriggerType
+  userPrompt: string | null
+  focusOption: ArchStackOption
+  recommendedOption: string | null
+  changeSummary: string | null
+  executiveSummary: string | null
+  optionMatrix: ArchOptionMatrixItem[]
+  detailedDesignMd: string | null
+  mermaidDiagrams: MermaidDiagramItem[]
+  finops: Record<string, unknown>
+  criticReport: Record<string, unknown>
+  complianceChecklist: ArchComplianceItem[]
+  agentTrace: ArchTraceItem[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface GenerateRevisionPayload {
+  parentRevisionId?: number | null
+  triggerType: ArchTriggerType
+  focusOption: ArchStackOption
+  title?: string | null
+  userPrompt?: string | null
+  sourceQaLogId?: number | null
+}
+
+export interface RevisionCompareResult {
+  baseRevision: ArchitectureRevision
+  targetRevision: ArchitectureRevision
+  recommendedOptionChanged: boolean
+  addedLinesSummary: string[]
+  removedLinesSummary: string[]
+}
+
+export interface ArchitectureQaLog {
+  id: number
+  engagementId: number
+  revisionId: number
+  question: string
+  answer: string
+  impactSummary: string | null
+  promotedToRevisionId: number | null
+  createdAt: string
+}
+
+export interface AdrItem {
+  id: number
+  engagementId: number
+  revisionId: number | null
+  adrCode: string
+  title: string
+  status: string
+  context: string | null
+  optionsConsidered: string | null
+  decision: string | null
+  consequences: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AdrPayload {
+  revisionId?: number | null
+  title: string
+  status: string
+  context?: string | null
+  optionsConsidered?: string | null
+  decision?: string | null
+  consequences?: string | null
+}
+
+export interface ArchitecturePattern {
+  id: number
+  name: string
+  stackType: string
+  category: string
+  summary: string
+  components: string[]
+  prosCons: string | null
+  mermaidTemplate: string | null
+  suitableIndustries: string | null
+  sourceRevisionId: number | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PatternPayload {
+  name: string
+  stackType: string
+  category: string
+  summary: string
+  components: string[]
+  prosCons?: string | null
+  mermaidTemplate?: string | null
+  suitableIndustries?: string | null
+}
+
+export interface DesignJobStatus {
+  engagementId: number
+  status: 'IDLE' | 'RUNNING' | 'CANCELLING' | 'CANCELLED' | 'COMPLETED' | 'FAILED'
+  currentStep: string
+  progressPercent: number
+  resultRevisionId: number | null
+  message: string | null
+  startedAt: string | null
+  completedAt: string | null
+}
+
+export const ARCH_STACK_LABELS: Record<string, string> = {
+  AUTO: '자동 다중 비교 (OSS · CSP · GCP+OSS)',
+  OSS_OPTIMAL: '오픈소스 최적 조합',
+  AWS_NATIVE: 'AWS 네이티브',
+  AZURE_NATIVE: 'Azure 네이티브',
+  GCP_NATIVE: 'GCP 네이티브',
+  GCP_OSS_HYBRID: 'GCP + 오픈소스 하이브리드',
+}
+
+export const ARCH_STATUS_LABELS: Record<ArchRevisionStatus, string> = {
+  DRAFT: '초안',
+  REVIEWED: '내부검토',
+  PROPOSED: '고객제안본',
+  ARCHIVED: '보관',
+}
+
+export const ARCH_STATUS_COLORS: Record<ArchRevisionStatus, string> = {
+  DRAFT: 'bg-gray-100 text-gray-700',
+  REVIEWED: 'bg-blue-100 text-blue-800',
+  PROPOSED: 'bg-emerald-100 text-emerald-800',
+  ARCHIVED: 'bg-slate-200 text-slate-600',
+}
+
+export const ARCH_TRIGGER_LABELS: Record<ArchTriggerType, string> = {
+  INITIAL: '초기 설계',
+  CONTEXT_UPDATE: '현황 업데이트',
+  QUESTION: '질문·제약 반영',
+  REFINEMENT: '설계 고도화',
+  BRANCH: '버전 분기',
+}
+
+

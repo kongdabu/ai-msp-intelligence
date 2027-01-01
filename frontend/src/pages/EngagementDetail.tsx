@@ -24,6 +24,7 @@ import {
 } from '../types/fde'
 import CustomerFacingTab from '../components/fde/CustomerFacingTab'
 import BusinessAnalysisTab from '../components/fde/BusinessAnalysisTab'
+import ArchitectureTab from '../components/fde/ArchitectureTab'
 
 type WorkspaceTab = 'overview' | 'facing' | 'analysis' | 'architecture'
 
@@ -206,11 +207,7 @@ export default function EngagementDetail() {
 
       {activeTab === 'analysis' && <BusinessAnalysisTab engagementId={engagement.id} />}
 
-      {activeTab === 'architecture' && (
-        <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center text-sm text-gray-500">
-          Agentic 아키텍처 상세설계 및 버전·이력관리 탭 (3단계에서 연동)
-        </div>
-      )}
+      {activeTab === 'architecture' && <ArchitectureTab engagementId={engagement.id} />}
     </div>
   )
 }

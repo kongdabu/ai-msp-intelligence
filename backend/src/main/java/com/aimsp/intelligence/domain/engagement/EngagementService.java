@@ -3,6 +3,9 @@ package com.aimsp.intelligence.domain.engagement;
 import com.aimsp.intelligence.domain.analysis.BusinessProcessRepository;
 import com.aimsp.intelligence.domain.analysis.RequirementRepository;
 import com.aimsp.intelligence.domain.analysis.UseCaseRepository;
+import com.aimsp.intelligence.domain.architecture.ArchitectureDecisionRecordRepository;
+import com.aimsp.intelligence.domain.architecture.ArchitectureQaLogRepository;
+import com.aimsp.intelligence.domain.architecture.ArchitectureRevisionRepository;
 import com.aimsp.intelligence.domain.facing.Meeting;
 import com.aimsp.intelligence.domain.facing.MeetingActionItem;
 import com.aimsp.intelligence.domain.facing.MeetingActionItemRepository;
@@ -31,6 +34,9 @@ public class EngagementService {
     private final BusinessProcessRepository businessProcessRepository;
     private final UseCaseRepository useCaseRepository;
     private final RequirementRepository requirementRepository;
+    private final ArchitectureDecisionRecordRepository adrRepository;
+    private final ArchitectureQaLogRepository qaLogRepository;
+    private final ArchitectureRevisionRepository archRevisionRepository;
 
     @Transactional(readOnly = true)
     public List<FdeDto.EngagementResponse> listEngagements(String status, String stage) {
@@ -72,6 +78,9 @@ public class EngagementService {
     @Transactional
     public void deleteEngagement(Long id) {
         Engagement e = findOrThrow(id);
+        adrRepository.deleteByEngagementId(id);
+        qaLogRepository.deleteByEngagementId(id);
+        archRevisionRepository.deleteByEngagementId(id);
         requirementRepository.deleteByEngagementId(id);
         useCaseRepository.deleteByEngagementId(id);
         businessProcessRepository.deleteByEngagementId(id);
