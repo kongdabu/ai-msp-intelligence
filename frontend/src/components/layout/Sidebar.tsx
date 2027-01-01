@@ -1,13 +1,10 @@
 import { NavLink } from 'react-router-dom'
 import {
-  LayoutDashboard,
-  Newspaper,
-  Lightbulb,
-  Bookmark,
-  BookmarkCheck,
+  Home,
+  Briefcase,
+  Layers,
   Settings,
   X,
-  Flame,
   Radar,
   Compass,
   SlidersHorizontal,
@@ -28,22 +25,19 @@ interface NavSection {
 
 const navSections: NavSection[] = [
   {
-    title: 'AI 인텔리전스',
+    title: 'FDE 워크벤치',
     items: [
-      { to: '/', icon: Radar, label: '인더스트리 레이더', end: true },
-      { to: '/strategy-reports', icon: Compass, label: '데일리 브리핑' },
-      { to: '/stored-radar-reports', icon: Database, label: '저장된 Radar' },
-      { to: '/insights', icon: Lightbulb, label: '전략 인사이트' },
-      { to: '/trends', icon: Flame, label: '트렌드 분석' },
-      { to: '/legacy/dashboard', icon: LayoutDashboard, label: '종합 대시보드' },
+      { to: '/', icon: Home, label: '워크벤치 홈', end: true },
+      { to: '/engagements', icon: Briefcase, label: '고객 과제' },
+      { to: '/patterns', icon: Layers, label: '패턴 & 아카이브' },
     ],
   },
   {
-    title: '데이터 & 보관함',
+    title: '시장 인텔리전스',
     items: [
-      { to: '/articles', icon: Newspaper, label: '수집 기사' },
-      { to: '/saved-articles', icon: BookmarkCheck, label: '저장한 기사' },
-      { to: '/saved', icon: Bookmark, label: '저장한 인사이트' },
+      { to: '/radar', icon: Radar, label: '인더스트리 레이더' },
+      { to: '/strategy-reports', icon: Compass, label: '데일리 브리핑' },
+      { to: '/stored-radar-reports', icon: Database, label: '저장된 Radar' },
     ],
   },
   {
@@ -74,8 +68,8 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
       <div className="px-5 py-5 border-b border-gray-800 flex items-start justify-between">
         <div>
           <div className="text-xs text-blue-400 font-bold tracking-wider uppercase">AI MSP</div>
-          <div className="text-white font-extrabold text-lg leading-tight mt-0.5">Intelligence</div>
-          <div className="text-[11px] text-gray-400 mt-1 font-medium">산업 재편 & 전략 인텔리전스</div>
+          <div className="text-white font-extrabold text-lg leading-tight mt-0.5">FDE Workbench</div>
+          <div className="text-[11px] text-gray-400 mt-1 font-medium">고객 AX 과제 · 업무분석 · 아키텍처</div>
         </div>
         <button
           className="md:hidden text-gray-400 hover:text-white mt-1 p-1 rounded-md hover:bg-gray-800 transition-colors"
@@ -117,7 +111,7 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
 
       {/* 하단 정보 */}
       <div className="px-5 py-4 border-t border-gray-800 text-[11px] text-gray-400">
-        <div className="font-semibold text-gray-400">AI MSP Intelligence v0.1</div>
+        <div className="font-semibold text-gray-400">FDE Workbench v2.0</div>
         <div className="mt-0.5 text-gray-400">Powered by Google Gemini</div>
       </div>
     </aside>

@@ -1,22 +1,64 @@
-import { useState } from 'react'
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import Sidebar from './components/layout/Sidebar'
 import Header from './components/layout/Header'
 import Toaster from './components/common/Toaster'
-import Dashboard from './pages/Dashboard'
-import Articles from './pages/Articles'
-import SavedArticles from './pages/SavedArticles'
-import Insights from './pages/Insights'
-import Saved from './pages/Saved'
-import Settings from './pages/Settings'
-import Trends from './pages/Trends'
+import AuthGate from './components/common/AuthGate'
+import WorkbenchHome from './pages/WorkbenchHome'
+import Engagements from './pages/Engagements'
+import PatternsArchive from './pages/PatternsArchive'
 import Radar from './pages/Radar'
-import WatchListSettings from './pages/WatchListSettings'
 import StrategyReports from './pages/StrategyReports'
 import StoredRadarReports from './pages/StoredRadarReports'
+import WatchListSettings from './pages/WatchListSettings'
+import Settings from './pages/Settings'
+import { useAuthStore } from './store/authStore'
 
 export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const { authChecked, tokenRequired, isAdmin, authError, checkAuthStatus } = useAuthStore()
+
+  useEffect(() => {
+    void checkAuthStatus()
+  }, [checkAuthStatus])
+
+  // 인증 상태 확인 중 로딩
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center text-sm text-gray-500">
+        워크벤치 인증 상태 확인 중...
+      </div>
+    )
+  }
+
+  // 서버 인증 상태 확인 실패 시 Fail-closed 재시도 화면
+  if (authError) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-slate-200 space-y-4 text-center">
+          <div className="text-base font-bold text-slate-900">서버 연결 확인 필요</div>
+          <p className="text-xs text-slate-600 leading-relaxed">{authError}</p>
+          <button
+            type="button"
+            onClick={() => void checkAuthStatus()}
+            className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+          >
+            다시 시도
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  // 운영 토큰이 설정된 환경에서는 비인증 접근 차단
+  if (tokenRequired && !isAdmin) {
+    return (
+      <>
+        <AuthGate />
+        <Toaster />
+      </>
+    )
+  }
 
   return (
     <BrowserRouter>
@@ -32,18 +74,15 @@ export default function App() {
           <Header onMenuClick={() => setSidebarOpen(true)} />
           <main className="flex-1 overflow-auto">
             <Routes>
-              <Route path="/" element={<Radar />} />
+              <Route path="/" element={<WorkbenchHome />} />
+              <Route path="/engagements" element={<Engagements />} />
+              <Route path="/patterns" element={<PatternsArchive />} />
+              <Route path="/radar" element={<Radar />} />
               <Route path="/strategy-reports" element={<StrategyReports />} />
               <Route path="/stored-radar-reports" element={<StoredRadarReports />} />
-              <Route path="/legacy/dashboard" element={<Dashboard />} />
-              <Route path="/radar" element={<Radar />} />
-              <Route path="/articles" element={<Articles />} />
-              <Route path="/saved-articles" element={<SavedArticles />} />
-              <Route path="/insights" element={<Insights />} />
-              <Route path="/saved" element={<Saved />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/settings/watch-list" element={<WatchListSettings />} />
-              <Route path="/trends" element={<Trends />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>
         </div>

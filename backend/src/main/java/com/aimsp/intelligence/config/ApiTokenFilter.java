@@ -6,14 +6,19 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-import org.springframework.lang.NonNull;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Set;
 
+/**
+ * 고객 과제 데이터 및 운영 API 보호 필터.
+ * app.api.secret-token이 설정된 경우 공개 화이트리스트를 제외한 /api/** 전체(조회 포함)에 X-API-Token을 요구한다.
+ */
 @Slf4j
 @Component
 public class ApiTokenFilter extends OncePerRequestFilter {
@@ -21,23 +26,9 @@ public class ApiTokenFilter extends OncePerRequestFilter {
     @Value("${app.api.secret-token:}")
     private String secretToken;
 
-    // 토큰 검증이 필요한 변조성 엔드포인트
-    private static final Set<String> PROTECTED_PATHS = Set.of(
-            "/api/articles/crawl",
-            "/api/articles/crawl/cancel",
-            "/api/insights/generate",
-            "/api/trends/generate",
-            "/api/strategy-reports/generate",
-            "/api/admin/config",
-            "/api/admin/verify-token",
-            "/api/radar/signals",
-            "/api/radar/players",
-            "/api/radar/weekly-briefs/generate",
-            "/api/radar/collect",
-            "/api/radar/collect/cancel",
-            "/api/v1/radar/reports",
-            "/api/articles/",
-            "/api/insights/"
+    // 토큰 없이 접근 허용하는 공개 API 경로
+    private static final Set<String> PUBLIC_GET_PATHS = Set.of(
+            "/api/admin/auth-status"
     );
 
     @Override
@@ -45,7 +36,7 @@ public class ApiTokenFilter extends OncePerRequestFilter {
                                     @NonNull HttpServletResponse response,
                                     @NonNull FilterChain chain) throws ServletException, IOException {
         String method = request.getMethod();
-        String path   = request.getRequestURI();
+        String path = request.getRequestURI();
 
         boolean needsToken = secretToken != null && !secretToken.isBlank()
                 && isProtected(method, path);
@@ -53,13 +44,13 @@ public class ApiTokenFilter extends OncePerRequestFilter {
         if (needsToken) {
             String provided = request.getHeader("X-API-Token");
             if (provided == null || !MessageDigest.isEqual(
-                    secretToken.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                    provided.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+                    secretToken.getBytes(StandardCharsets.UTF_8),
+                    provided.getBytes(StandardCharsets.UTF_8))) {
                 log.warn("API Token 인증 실패: method={} path={} ip={}",
                         method, path, request.getRemoteAddr());
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 response.setContentType("application/json;charset=UTF-8");
-                response.getWriter().write("{\"error\":\"인증이 필요합니다.\"}");
+                response.getWriter().write("{\"error\":\"Unauthorized\",\"message\":\"인증이 필요합니다.\"}");
                 return;
             }
         }
@@ -68,13 +59,15 @@ public class ApiTokenFilter extends OncePerRequestFilter {
     }
 
     private boolean isProtected(String method, String path) {
-        if ("GET".equalsIgnoreCase(method) || "OPTIONS".equalsIgnoreCase(method)) {
+        if ("OPTIONS".equalsIgnoreCase(method)) {
             return false;
         }
-        // 변경 API만 보호한다. /api/articles/와 /api/insights/는 북마크 변경 경로다.
-        return PROTECTED_PATHS.contains(path)
-                || (path.startsWith("/api/articles/") && path.endsWith("/bookmark"))
-                || (path.startsWith("/api/insights/") && path.endsWith("/bookmark"))
-                || path.startsWith("/api/radar/players/");
+        if (path == null || !path.startsWith("/api/")) {
+            return false;
+        }
+        if ("GET".equalsIgnoreCase(method) && PUBLIC_GET_PATHS.contains(path)) {
+            return false;
+        }
+        return true;
     }
 }

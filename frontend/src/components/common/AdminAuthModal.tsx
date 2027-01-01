@@ -97,7 +97,7 @@ export default function AdminAuthModal({ isOpen, onClose }: AdminAuthModalProps)
               <div>
                 <p className="font-semibold text-emerald-950">현재 관리자 권한으로 로그인되어 있습니다.</p>
                 <p className="mt-1 text-emerald-800 leading-relaxed">
-                  데일리 브리핑 생성, 기사 수집, AI 분석 및 Watch List 설정을 자유롭게 실행할 수 있습니다.
+                  고객 과제 관리, 미팅 AI 정리, Agentic 아키텍처 상세설계 및 시스템 설정 기능을 모두 사용할 수 있습니다.
                 </p>
               </div>
             </div>
@@ -159,7 +159,7 @@ export default function AdminAuthModal({ isOpen, onClose }: AdminAuthModalProps)
                 disabled={isVerifying}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 transition-colors"
               >
-                {isVerifying ? '인증 확인 중...' : '관리자 모드 해제'}
+                {isVerifying ? '인증 확인 중...' : '인증 및 잠금 해제'}
               </button>
             </div>
           </form>
