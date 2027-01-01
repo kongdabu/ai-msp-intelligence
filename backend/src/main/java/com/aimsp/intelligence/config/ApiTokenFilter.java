@@ -27,7 +27,6 @@ public class ApiTokenFilter extends OncePerRequestFilter {
             "/api/articles/crawl/cancel",
             "/api/insights/generate",
             "/api/trends/generate",
-            "/api/battlecards/generate",
             "/api/strategy-reports/generate",
             "/api/admin/config",
             "/api/admin/verify-token",

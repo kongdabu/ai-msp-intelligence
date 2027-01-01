@@ -12,7 +12,6 @@ import com.aimsp.intelligence.dto.PageResponseDto;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -85,16 +84,6 @@ public class InsightService {
         insight.setBookmarkNote(save ? note : null);
 
         return InsightDto.Response.from(insightRepository.save(insight));
-    }
-
-    // 오늘 인사이트 조회
-    @Transactional(readOnly = true)
-    public List<InsightDto.Response> getTodayInsights() {
-        LocalDateTime startOfDay = LocalDateTime.now().toLocalDate().atStartOfDay();
-        return insightRepository.findByGeneratedAtAfterOrderByImpactScoreDesc(startOfDay)
-                .stream()
-                .map(InsightDto.Response::from)
-                .collect(Collectors.toList());
     }
 
     // 수동 인사이트 생성 트리거

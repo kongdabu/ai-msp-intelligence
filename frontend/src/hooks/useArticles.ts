@@ -30,32 +30,6 @@ export function useArticles(params: ArticleParams = {}) {
   })
 }
 
-interface ArticleListParams {
-  category?: string
-  dateFrom?: string
-  dateTo?: string
-  limit?: number
-}
-
-export function useArticlesList(params: ArticleListParams = {}) {
-  return useQuery<Article[]>({
-    queryKey: ['articles-list', params],
-    queryFn: async () => {
-      const { data } = await axios.get('/api/articles/list', {
-        params: {
-          category: params.category || undefined,
-          dateFrom: params.dateFrom || undefined,
-          dateTo: params.dateTo || undefined,
-          limit: params.limit,
-        },
-      })
-      return data
-    },
-    staleTime: 5 * 60 * 1000,      // 5분간 캐시 유지 — 탭 전환 시 불필요한 재요청 방지
-    placeholderData: keepPreviousData, // 탭 전환 시 이전 데이터 표시 (스켈레톤 깜빡임 방지)
-  })
-}
-
 // 저장(북마크)한 기사 목록
 export function useBookmarkedArticles(params: { page?: number; size?: number } = {}) {
   return useQuery<PageResponse<Article>>({
@@ -86,11 +60,6 @@ function patchArticleInCaches(
     if (!old?.content) return old
     return { ...old, content: old.content.map((a) => (a.id === id ? { ...a, ...patch } : a)) }
   })
-  // 비페이지네이션 목록 (['articles-list', ...])
-  queryClient.setQueriesData<Article[]>({ queryKey: ['articles-list'] }, (old) => {
-    if (!Array.isArray(old)) return old
-    return old.map((a) => (a.id === id ? { ...a, ...patch } : a))
-  })
 }
 
 // 기사 저장/해제 및 메모 갱신 — 낙관적 업데이트로 즉시 반영 + 결과 토스트
@@ -106,11 +75,9 @@ export function useToggleArticleBookmark() {
     // 서버 응답 전에 UI를 먼저 갱신 (즉시 반영)
     onMutate: async ({ id, bookmarked, note }) => {
       await queryClient.cancelQueries({ queryKey: ['articles'] })
-      await queryClient.cancelQueries({ queryKey: ['articles-list'] })
 
       const previous = {
         articles: queryClient.getQueriesData<PageResponse<Article>>({ queryKey: ['articles'] }),
-        list: queryClient.getQueriesData<Article[]>({ queryKey: ['articles-list'] }),
       }
 
       patchArticleInCaches(queryClient, id, {
@@ -124,7 +91,6 @@ export function useToggleArticleBookmark() {
     onError: (_err, _variables, context) => {
       // 실패 시 이전 상태로 롤백
       context?.articles.forEach(([key, data]) => queryClient.setQueryData(key, data))
-      context?.list.forEach(([key, data]) => queryClient.setQueryData(key, data))
       showToast('저장에 실패했습니다. 다시 시도해주세요.', 'error')
     },
     onSuccess: (_data, variables) => {
@@ -133,7 +99,6 @@ export function useToggleArticleBookmark() {
     // 성공/실패와 무관하게 서버 기준으로 최종 동기화
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['articles'] })
-      queryClient.invalidateQueries({ queryKey: ['articles-list'] })
     },
   })
 }
@@ -159,7 +124,6 @@ export function useTriggerCrawl(options?: TriggerCrawlOptions) {
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['articles'] })
-      queryClient.invalidateQueries({ queryKey: ['articles-list'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       options?.onSuccess?.(data)
     },
@@ -187,7 +151,6 @@ export function useCancelCrawl() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['crawl-status'] })
       void queryClient.invalidateQueries({ queryKey: ['articles'] })
-      void queryClient.invalidateQueries({ queryKey: ['articles-list'] })
     },
   })
 }

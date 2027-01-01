@@ -64,10 +64,4 @@ public class InsightController {
         TaskExecutionLogger.logStart(log, "API 실행: 인사이트 생성");
         return ResponseEntity.ok(insightService.generateInsights());
     }
-
-    // 오늘 인사이트
-    @GetMapping("/today")
-    public ResponseEntity<List<InsightDto.Response>> getTodayInsights() {
-        return ResponseEntity.ok(insightService.getTodayInsights());
-    }
 }

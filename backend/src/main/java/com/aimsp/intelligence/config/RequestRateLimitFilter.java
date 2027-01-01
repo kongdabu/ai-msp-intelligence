@@ -68,7 +68,7 @@ public class RequestRateLimitFilter extends OncePerRequestFilter {
         if (!"POST".equalsIgnoreCase(request.getMethod())) return false;
         return switch (request.getRequestURI()) {
             case "/api/articles/crawl", "/api/insights/generate", "/api/trends/generate",
-                    "/api/battlecards/generate", "/api/radar/weekly-briefs/generate", "/api/radar/collect" -> true;
+                    "/api/radar/weekly-briefs/generate", "/api/radar/collect" -> true;
             default -> false;
         };
     }

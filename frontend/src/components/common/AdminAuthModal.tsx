@@ -45,11 +45,12 @@ export default function AdminAuthModal({ isOpen, onClose }: AdminAuthModalProps)
       showToast('관리자 인증이 완료되었습니다. 모든 실행 권한이 활성화됩니다.', 'success')
       setTokenInput('')
       onClose()
-    } catch (err: any) {
-      if (err.response?.status === 401) {
+    } catch (err: unknown) {
+      if (axios.isAxiosError<{ message?: string }>(err) && err.response?.status === 401) {
         setErrorMsg('토큰이 일치하지 않습니다. 올바른 관리자 토큰을 입력하세요.')
       } else {
-        setErrorMsg(err.response?.data?.message || '인증 중 오류가 발생했습니다. 다시 시도해 주세요.')
+        const message = axios.isAxiosError<{ message?: string }>(err) ? err.response?.data?.message : undefined
+        setErrorMsg(message || '인증 중 오류가 발생했습니다. 다시 시도해 주세요.')
       }
     } finally {
       setIsVerifying(false)

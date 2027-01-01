@@ -5,7 +5,6 @@ import com.aimsp.intelligence.dto.PageResponseDto;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -27,27 +26,6 @@ import java.util.stream.Collectors;
 public class ArticleService {
 
     private final ArticleRepository articleRepository;
-
-    // 기사 목록 조회 - DB LIMIT 적용 (경쟁사 분석 페이지용)
-    // findAll(spec, sort) 대신 PageRequest를 사용해 DB 레벨에서 LIMIT 처리
-    @Transactional(readOnly = true)
-    public List<ArticleDto.Response> getArticlesList(
-            String competitor, String category, LocalDateTime dateFrom, LocalDateTime dateTo, int limit) {
-
-        Specification<Article> spec = (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            if (competitor != null) predicates.add(cb.equal(root.get("competitor"), competitor));
-            addCategoryPredicate(category, root, cb, predicates);
-            if (dateFrom != null)   predicates.add(cb.greaterThanOrEqualTo(root.get("publishedAt"), dateFrom));
-            if (dateTo != null)     predicates.add(cb.lessThanOrEqualTo(root.get("publishedAt"), dateTo));
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
-
-        Pageable pageable = PageRequest.of(0, limit, Sort.by(Sort.Direction.DESC, "publishedAt"));
-        return articleRepository.findAll(spec, pageable).getContent().stream()
-                .map(ArticleDto.Response::from)
-                .collect(Collectors.toList());
-    }
 
     // 기사 목록 조회 (필터 적용)
     // Specification 사용 - null 조건은 쿼리에서 제외하여 PostgreSQL 타입 추론 오류 방지

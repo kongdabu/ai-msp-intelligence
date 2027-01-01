@@ -48,27 +48,25 @@ ai-msp-intelligence/
 │   │   │   ├── SummaryGenerator.java       # 기사 3줄 요약·카테고리·관련도 점수 생성
 │   │   │   ├── InsightGenerator.java       # 전략 인사이트 생성
 │   │   │   ├── InsightValidator.java       # 인사이트 수치 및 비즈니스 검증
-│   │   │   ├── BattleCardGenerator.java    # 경쟁사 SWOT + MSP 대응 전략 생성
+│   │   │   ├── StrategyReportGenerator.java # 데일리 브리핑 생성
 │   │   │   └── TrendNewsGenerator.java     # 트렌드 뉴스 AI 분석 생성
 │   │   ├── crawler/
-│   │   │   ├── CrawlerOrchestrator.java    # 전체 크롤링 조율 (공식 사이트 + Naver 뉴스)
+│   │   │   ├── CrawlerOrchestrator.java    # 전체 크롤링 조율
 │   │   │   ├── CrawlJobService.java        # 크롤링 백그라운드 작업 관리 (실행/취소/상태)
-│   │   │   ├── NaverNewsClient.java        # Naver 뉴스 검색 API 클라이언트
 │   │   │   ├── OfficialSiteCrawler.java    # 공식 사이트/블로그/피드/사이트맵 크롤러
-│   │   │   ├── ContentSourceCrawler.java   # 크롤러 인터페이스
-│   │   │   └── sources/
-│   │   │       └── AiEcosystemCrawler.java # AI 생태계·과금·인재 키워드 기반 수집
+│   │   │   └── ContentSourceCrawler.java   # 크롤러 인터페이스
 │   │   ├── domain/
-│   │   │   ├── article/                    # Article 엔티티, CRUD, 보류 기사 재분석
+│   │   │   ├── article/                    # Article 엔티티, CRUD, 보류 기사 재분석, 대시보드
 │   │   │   ├── radar/                      # RadarPlayer, Signal, Assessment, WeeklyBrief, 수집/검증 서비스
+│   │   │   ├── radarreport/                # 저장형 Radar 보고서 (/api/v1/radar, MCP 서버 연동)
+│   │   │   ├── strategy/                   # 데일리 브리핑(StrategyReport)
 │   │   │   ├── insight/                    # Insight 엔티티, 연관 기사 매핑, 북마크
-│   │   │   ├── battlecard/                 # BattleCard 엔티티, SWOT 분석
 │   │   │   ├── trend/                      # TrendNews 엔티티 및 트렌드 분석
-│   │   │   ├── source/                     # Source 수집처 관리
-│   │   │   └── config/                     # SystemConfig 설정 엔티티
+│   │   │   └── config/                     # SystemConfig 설정 엔티티, 관리자 인증
 │   │   ├── config/
 │   │   │   ├── AppConfig.java              # 환경 변수 바인딩
 │   │   │   ├── ApiTokenFilter.java         # X-API-Token 헤더 기반 API 보안 필터
+│   │   │   ├── RequestRateLimitFilter.java # 수동 실행 API 호출 빈도 제한
 │   │   │   ├── CorsConfig.java             # CORS 허용 설정
 │   │   │   ├── SchedulerConfig.java        # 정기 배치 스케줄러
 │   │   │   └── TaskExecutionLogger.java    # 배치 작업 로깅
@@ -76,19 +74,20 @@ ai-msp-intelligence/
 │   │   └── exception/                      # GlobalExceptionHandler, AiApiUnavailableException
 │   ├── src/main/resources/
 │   │   ├── application.yml
-│   │   └── db/migration/                   # Flyway 스키마 마이그레이션 (V1 ~ V17)
+│   │   └── db/migration/                   # Flyway 스키마 마이그레이션 (운영 프로필)
 │   └── Dockerfile
 │
 ├── frontend/                         # React SPA
 │   ├── src/
-│   │   ├── pages/                          # Radar, WatchListSettings, Articles, TrendNews, Insights, BattleCards, Sources, Settings, Dashboard
-│   │   ├── components/                     # radar/, trend/, article/, insight/, battlecard/, dashboard/, layout/, common/
-│   │   ├── hooks/                          # useRadar, useArticles, useInsights, useBattlecards, useTrendNews, useDashboard, useSystemConfig
+│   │   ├── pages/                          # Radar, StrategyReports, StoredRadarReports, Insights, Trends, Dashboard, Articles, SavedArticles, Saved, WatchListSettings, Settings
+│   │   ├── components/                     # article/, insight/, trend/, dashboard/, layout/, common/
+│   │   ├── hooks/                          # useRadar, useStoredRadarReports, useStrategyReports, useArticles, useInsights, useTrends, useDashboard, useSystemConfig
 │   │   ├── store/                          # Zustand 스토어
 │   │   └── types/                          # TypeScript 공통 타입 인터페이스
 │   ├── vite.config.ts
 │   └── vercel.json                         # /api/* → Render 백엔드 리버스 프록시
 │
+├── mcp-server/                       # Radar 보고서 REST API용 MCP 어댑터 (Node.js)
 ├── render.yaml
 └── docs/
     └── ai-services-industry-radar.md       # AI Services Industry Radar 사양서
@@ -114,9 +113,8 @@ ai-msp-intelligence/
 ### 2. Article 도메인
 - 수집된 원문 기사 및 3줄 요약, 관련도 점수(0~100), 카테고리, 경쟁사 태깅, 북마크/메모, AI 분석 상태(`PENDING`, `COMPLETED`, `REJECTED`) 및 Radar 분석 상태(`PENDING`, `COMPLETED`, `NOT_TARGET`, `IRRELEVANT`) 관리
 
-### 3. Insight & BattleCard 도메인
+### 3. Insight 도메인
 - **Insight**: 기회(`OPPORTUNITY`), 위협(`THREAT`), 트렌드(`TREND`), 전략(`STRATEGY`) 도출 및 근거 기사 연결
-- **BattleCard**: 주요 경쟁사(LG CNS, SK AX, 베스핀글로벌, 삼일PwC)별 SWOT 및 우리 팀의 대응 전략
 
 ---
 
@@ -160,7 +158,7 @@ ai-msp-intelligence/
 | PUT | `/api/radar/players/{id}` | Watch List 플레이어 활성/우선순위 수정 🔒 |
 | POST | `/api/radar/collect` | Radar 백그라운드 수집·분석 작업 시작 🔒 |
 | GET | `/api/radar/collect/status` | Radar 수집 작업 진행 상태 조회 |
-| POST | `/api/radar/collect/cancel` | Radar 수집 작업 취소 요청 🔒 |
+| DELETE | `/api/radar/collect` | Radar 수집 작업 취소 요청 🔒 |
 | POST | `/api/radar/weekly-briefs/generate` | 주간 브리핑 수동 생성 🔒 |
 
 ### 2. Daily Briefings (`/api/strategy-reports`)
@@ -180,8 +178,7 @@ ai-msp-intelligence/
 | PUT | `/api/articles/{id}/bookmark` | 북마크 토글 및 메모 수정 |
 | POST | `/api/articles/crawl` | 기사 수집 백그라운드 작업 시작 🔒 |
 | GET | `/api/articles/crawl/status` | 기사 수집 진행 상태 조회 |
-| POST | `/api/articles/crawl/cancel` | 기사 수집 작업 취소 요청 🔒 |
-| GET | `/api/articles/stats` | 대시보드 통계 지표 |
+| DELETE | `/api/articles/crawl` | 기사 수집 작업 취소 요청 🔒 |
 
 ### 4. Insights (`/api/insights`)
 | Method | Path | 설명 |
@@ -192,19 +189,24 @@ ai-msp-intelligence/
 | PUT | `/api/insights/{id}/bookmark` | 북마크 토글 및 메모 수정 |
 | POST | `/api/insights/generate` | 인사이트 수동 생성 🔒 |
 
-### 5. BattleCards & Trend News & Sources & Admin
+### 5. Dashboard & Trend News & Admin
 | Method | Path | 설명 |
 |---|---|---|
-| GET | `/api/battlecards` | 4대 경쟁사별 최신 배틀카드 |
-| GET | `/api/battlecards/{competitor}` | 특정 경쟁사 배틀카드 이력 |
-| GET | `/api/battlecards/detail/{id}` | 배틀카드 상세 |
-| POST | `/api/battlecards/generate` | 배틀카드 수동 생성 🔒 |
-| GET | `/api/trend-news` | 트렌드 뉴스 목록 조회 |
-| POST | `/api/trend-news/generate` | 트렌드 뉴스 분석 수동 생성 🔒 |
-| GET | `/api/sources` | 수집 소스 목록 조회 |
-| POST | `/api/sources` | 수집 소스 추가 🔒 |
-| PUT | `/api/sources/{id}/toggle` | 수집 소스 활성/비활성 토글 🔒 |
+| GET | `/api/dashboard/summary` | 종합 대시보드 통계 |
+| GET | `/api/trends` | 트렌드 뉴스 목록 조회 |
+| GET | `/api/trends/{id}` | 트렌드 뉴스 상세 |
+| POST | `/api/trends/generate` | 트렌드 뉴스 분석 수동 생성 🔒 |
+| GET | `/api/admin/auth-status` | 관리자 토큰 보호 활성 여부 |
+| POST | `/api/admin/verify-token` | 관리자 토큰 검증 🔒 |
 | GET | `/api/admin/config` | 시스템 환경 설정 조회 |
 | PUT | `/api/admin/config` | 시스템 환경 설정 변경 🔒 |
+
+### 6. 저장형 Radar 보고서 (`/api/v1/radar`, MCP 서버 연동)
+| Method | Path | 설명 |
+|---|---|---|
+| POST | `/api/v1/radar/reports` | Radar 보고서 생성·저장 🔒 |
+| GET | `/api/v1/radar/reports` | 저장된 보고서 목록 |
+| GET | `/api/v1/radar/reports/{date}` | 일자별 보고서 조회 |
+| GET | `/api/v1/radar/signals` | 저장된 보고서 신호 조회 |
 
 > 🔒 = `X-API-Token` 헤더 필요 (`API_SECRET_TOKEN` 설정 시 보호)

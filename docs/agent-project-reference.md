@@ -20,17 +20,17 @@
 
 ```
 backend/src/main/java/com/aimsp/intelligence/
-├── ai/           # Gemini 클라이언트(Rate Limit/쿨다운), 작업 코디네이터, 요약·인사이트·배틀카드·트렌드 생성기
+├── ai/           # Gemini 클라이언트(Rate Limit/쿨다운), 작업 코디네이터, 요약·인사이트·데일리 브리핑·트렌드 생성기
 ├── crawler/      # 공식 사이트 크롤러, 수집 오케스트레이터, 백그라운드 작업 관리
 ├── config/       # Gemini, CORS, API 토큰, 스케줄 설정, 로깅
-├── domain/       # article, radar, insight, battlecard, trend, source, config
+├── domain/       # article, radar, radarreport, strategy, insight, trend, config
 ├── dto/          # API 요청/응답 DTO (RadarDto, TrendNewsDto 등 포함)
 └── exception/    # 전역 예외 처리 (AiApiUnavailableException 등)
 
 frontend/src/
-├── components/   # radar, trend, article, insight, battlecard, dashboard, layout, common
+├── components/   # article, insight, trend, dashboard, layout, common
 ├── hooks/        # React Query 기반 API 조회 및 뮤테이션 훅
-├── pages/        # Radar, WatchListSettings, Articles, TrendNews, Insights, Battlecards, Sources, Settings
+├── pages/        # Radar, StrategyReports, StoredRadarReports, Insights, Trends, Dashboard, Articles, SavedArticles, Saved, WatchListSettings, Settings
 ├── store/        # Zustand 상태 관리
 └── types/        # TypeScript 공통 타입
 ```
@@ -41,7 +41,6 @@ frontend/src/
 - **데일리 브리핑 (Daily Briefing)**: 축적된 Radar 신호를 종합하여 Consulting–SI–MSP–Application ITO 밸류체인 재편, FDE 딜리버리, AI Pricing 전이, Agentic ITO 심층 분석 및 국내 MSP 관점 Top 3 Action을 요약 도출한다.
 - **기사 수집 및 AI 요약**: 공식 사이트(Frontier Labs, 글로벌 컨설팅 등)로부터 신규 기사를 수집하고 Gemini로 핵심 사실 요약, 관련도 점수, 카테고리를 분류한다.
 - **전략 인사이트**: 축적된 원문 기사를 바탕으로 기회/위협/전략 인사이트를 도출하고 근거 기사를 연결한다.
-- **경쟁사 배틀카드**: 주요 경쟁사(LG CNS, SK AX, 베스핀글로벌, 삼일PwC 등)의 최근 동향을 기반으로 SWOT 분석 및 MSP 대응 전략을 도출한다.
 - **트렌드 뉴스**: 시장 전체를 관통하는 핵심 트렌드 뉴스와 AI 분석 결과를 제공한다.
 - **출처 유효성 검증**: 등록된 Radar 신호의 원문 URL을 주기적으로 검증하여 유효하지 않은 원문(`404`/`410`)을 화면 및 브리핑에서 자동 제외한다.
 

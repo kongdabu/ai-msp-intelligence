@@ -55,11 +55,6 @@ public class GeminiApiClient {
         }
     }
 
-    /** 429·503 응답이 안내한 공용 대기 시간이 남아 있는지 확인한다. */
-    public boolean isCoolingDown() {
-        return System.currentTimeMillis() < cooldownUntil.get();
-    }
-
     /**
      * Gemini API 호출 - 단일 텍스트 프롬프트
      * responseMimeType: application/json 으로 JSON 응답 강제

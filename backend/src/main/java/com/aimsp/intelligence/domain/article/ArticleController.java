@@ -11,8 +11,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Map;
 
 @Slf4j
 @RestController
@@ -22,20 +20,6 @@ public class ArticleController {
 
     private final ArticleService articleService;
     private final CrawlJobService crawlJobService;
-
-    // 기사 목록 조회 - List (COUNT 쿼리 없음, 경쟁사 분석 페이지용)
-    @GetMapping("/list")
-    public ResponseEntity<List<ArticleDto.Response>> getArticlesList(
-            @RequestParam(required = false) String competitor,
-            @RequestParam(required = false) String category,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime dateFrom,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime dateTo,
-            @RequestParam(defaultValue = "50") int limit) {
-
-        return ResponseEntity.ok(
-                articleService.getArticlesList(competitor, category, dateFrom, dateTo, Math.min(Math.max(limit, 1), 100))
-        );
-    }
 
     // 기사 목록 조회
     @GetMapping
@@ -100,11 +84,5 @@ public class ArticleController {
     public ResponseEntity<CrawlJobService.JobStatus> cancelCrawl() {
         TaskExecutionLogger.logStart(log, "API 실행: 기사 수집 취소 요청");
         return ResponseEntity.ok(crawlJobService.cancel());
-    }
-
-    // 통계 조회
-    @GetMapping("/stats")
-    public ResponseEntity<Map<String, Object>> getStats() {
-        return ResponseEntity.ok(articleService.getStats());
     }
 }
