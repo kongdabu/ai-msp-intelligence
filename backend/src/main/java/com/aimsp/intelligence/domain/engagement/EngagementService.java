@@ -1,5 +1,8 @@
 package com.aimsp.intelligence.domain.engagement;
 
+import com.aimsp.intelligence.domain.analysis.BusinessProcessRepository;
+import com.aimsp.intelligence.domain.analysis.RequirementRepository;
+import com.aimsp.intelligence.domain.analysis.UseCaseRepository;
 import com.aimsp.intelligence.domain.facing.Meeting;
 import com.aimsp.intelligence.domain.facing.MeetingActionItem;
 import com.aimsp.intelligence.domain.facing.MeetingActionItemRepository;
@@ -25,6 +28,9 @@ public class EngagementService {
     private final StakeholderRepository stakeholderRepository;
     private final MeetingRepository meetingRepository;
     private final MeetingActionItemRepository actionItemRepository;
+    private final BusinessProcessRepository businessProcessRepository;
+    private final UseCaseRepository useCaseRepository;
+    private final RequirementRepository requirementRepository;
 
     @Transactional(readOnly = true)
     public List<FdeDto.EngagementResponse> listEngagements(String status, String stage) {
@@ -66,6 +72,9 @@ public class EngagementService {
     @Transactional
     public void deleteEngagement(Long id) {
         Engagement e = findOrThrow(id);
+        requirementRepository.deleteByEngagementId(id);
+        useCaseRepository.deleteByEngagementId(id);
+        businessProcessRepository.deleteByEngagementId(id);
         actionItemRepository.deleteByEngagementId(id);
         meetingRepository.deleteByEngagementId(id);
         stakeholderRepository.deleteByEngagementId(id);

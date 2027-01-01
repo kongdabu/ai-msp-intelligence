@@ -23,6 +23,7 @@ import {
   STAGE_LABELS,
 } from '../types/fde'
 import CustomerFacingTab from '../components/fde/CustomerFacingTab'
+import BusinessAnalysisTab from '../components/fde/BusinessAnalysisTab'
 
 type WorkspaceTab = 'overview' | 'facing' | 'analysis' | 'architecture'
 
@@ -203,11 +204,7 @@ export default function EngagementDetail() {
 
       {activeTab === 'facing' && <CustomerFacingTab engagementId={engagement.id} />}
 
-      {activeTab === 'analysis' && (
-        <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center text-sm text-gray-500">
-          업무 분석 탭 (2단계에서 As-Is 프로세스 · AI 유스케이스 발굴 · 2×2 우선순위 매트릭스 · 요구사항 연동)
-        </div>
-      )}
+      {activeTab === 'analysis' && <BusinessAnalysisTab engagementId={engagement.id} />}
 
       {activeTab === 'architecture' && (
         <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center text-sm text-gray-500">

@@ -232,3 +232,126 @@ export const ACTION_STATUS_LABELS: Record<ActionStatus, string> = {
   DONE: '완료',
   BLOCKED: '보류/차단',
 }
+
+// ── 2단계: 업무 분석 타입 ──
+
+export interface BusinessProcess {
+  id: number
+  engagementId: number
+  stepOrder: number
+  name: string
+  ownerRole: string | null
+  currentSystem: string | null
+  avgDuration: string | null
+  painPoints: string | null
+  dataSources: string | null
+  sourceMeetingId: number | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ProcessPayload {
+  stepOrder?: number
+  name: string
+  ownerRole?: string | null
+  currentSystem?: string | null
+  avgDuration?: string | null
+  painPoints?: string | null
+  dataSources?: string | null
+  sourceMeetingId?: number | null
+}
+
+export type UseCaseCategory = 'RAG' | 'AGENT' | 'DOC_AUTOMATION' | 'COPILOT' | 'ANALYTICS' | 'AIOPS'
+export type PriorityTier = 'QUICK_WIN' | 'STRATEGIC' | 'FILL_IN' | 'DEFER'
+
+export interface UseCase {
+  id: number
+  engagementId: number
+  title: string
+  category: UseCaseCategory
+  description: string | null
+  targetProcess: string | null
+  expectedEffect: string | null
+  businessValueScore: number
+  feasibilityScore: number
+  dataReadiness: InfluenceLevel
+  regulatoryRisk: InfluenceLevel
+  priorityTier: PriorityTier
+  selectedForArch: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface UseCasePayload {
+  title: string
+  category: UseCaseCategory
+  description?: string | null
+  targetProcess?: string | null
+  expectedEffect?: string | null
+  businessValueScore: number
+  feasibilityScore: number
+  dataReadiness: InfluenceLevel
+  regulatoryRisk: InfluenceLevel
+  selectedForArch: boolean
+}
+
+export type RequirementType = 'FUNCTIONAL' | 'NON_FUNCTIONAL' | 'SECURITY' | 'INTEGRATION' | 'DATA'
+export type RequirementPriority = 'MUST' | 'SHOULD' | 'COULD'
+
+export interface RequirementItem {
+  id: number
+  engagementId: number
+  useCaseId: number | null
+  reqCode: string
+  reqType: RequirementType
+  title: string
+  description: string | null
+  acceptanceCriteria: string | null
+  priority: RequirementPriority
+  sourceTrace: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface RequirementPayload {
+  useCaseId?: number | null
+  reqCode?: string | null
+  reqType: RequirementType
+  title: string
+  description?: string | null
+  acceptanceCriteria?: string | null
+  priority: RequirementPriority
+  sourceTrace?: string | null
+}
+
+export const USE_CASE_CATEGORY_LABELS: Record<UseCaseCategory, string> = {
+  RAG: 'RAG / 지식검색',
+  AGENT: 'Agentic 자동화',
+  DOC_AUTOMATION: '문서 처리 자동화',
+  COPILOT: '업무 Copilot',
+  ANALYTICS: '예측·분석',
+  AIOPS: 'AIOps / 운영자동화',
+}
+
+export const PRIORITY_TIER_LABELS: Record<PriorityTier, string> = {
+  QUICK_WIN: 'Quick Win (최우선)',
+  STRATEGIC: '전략 과제 (고부가)',
+  FILL_IN: '보완 과제',
+  DEFER: '후순위',
+}
+
+export const PRIORITY_TIER_COLORS: Record<PriorityTier, string> = {
+  QUICK_WIN: 'bg-emerald-100 text-emerald-800',
+  STRATEGIC: 'bg-indigo-100 text-indigo-800',
+  FILL_IN: 'bg-amber-100 text-amber-800',
+  DEFER: 'bg-gray-100 text-gray-600',
+}
+
+export const REQ_TYPE_LABELS: Record<RequirementType, string> = {
+  FUNCTIONAL: '기능 (FR)',
+  NON_FUNCTIONAL: '비기능 (NFR)',
+  SECURITY: '보안·규제 (SEC)',
+  INTEGRATION: '연계 (INT)',
+  DATA: '데이터 (DAT)',
+}
+
