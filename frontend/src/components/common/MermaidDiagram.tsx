@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import mermaid from 'mermaid'
 import { Code, Copy, Check, Eye } from 'lucide-react'
-import { sanitizeMermaidCode } from '../../utils/mermaidSanitizer'
+import { sanitizeMermaidCode, sanitizeMermaidCodeAggressive } from '../../utils/mermaidSanitizer'
 
 mermaid.initialize({
   startOnLoad: false,
@@ -13,6 +13,12 @@ mermaid.initialize({
 interface Props {
   code: string
   title?: string
+}
+
+function cleanupMermaidTempNode(renderId: string) {
+  if (typeof document === 'undefined') return
+  document.getElementById(`d${renderId}`)?.remove()
+  document.getElementById(renderId)?.remove()
 }
 
 export default function MermaidDiagram({ code, title }: Props) {
@@ -32,33 +38,49 @@ export default function MermaidDiagram({ code, title }: Props) {
     }
 
     const render = async () => {
-      const renderId = `mmd_${reactId}_${Date.now()}`
-      try {
-        const result = await mermaid.render(renderId, cleanCode)
-        if (active) {
-          setSvg(result.svg)
-          setError(null)
+      // 1) 원본 -> 2) 1차 정밀 문법 보정 -> 3) 2차 공격적 폴백 보정 순으로 후보 구성 (중복 제거)
+      const candidates: string[] = [cleanCode]
+      const sanitized = sanitizeMermaidCode(cleanCode)
+      if (sanitized && sanitized !== cleanCode) {
+        candidates.push(sanitized)
+      }
+      const aggressive = sanitizeMermaidCodeAggressive(cleanCode)
+      if (aggressive && !candidates.includes(aggressive)) {
+        candidates.push(aggressive)
+      }
+
+      let validCode: string | null = null
+      let lastError: unknown = null
+
+      // mermaid.parse()로 DOM 오염 없이 사전 검증
+      for (const candidate of candidates) {
+        try {
+          await mermaid.parse(candidate)
+          validCode = candidate
+          break
+        } catch (err) {
+          lastError = err
         }
-        return
-      } catch (firstErr) {
-        // Mermaid v13 엄격 파서 실패 시(비인용 괄호 등) 자동 문법 보정 후 1회 재렌더링 시도
-        const sanitized = sanitizeMermaidCode(cleanCode)
-        if (sanitized !== cleanCode) {
-          try {
-            const retryResult = await mermaid.render(`${renderId}_fix`, sanitized)
-            if (active) {
-              setSvg(retryResult.svg)
-              setError(null)
-            }
-            return
-          } catch {
-            // 보정본도 실패하면 원본 오류로 폴백
+      }
+
+      if (validCode) {
+        const renderId = `mmd_${reactId}_${Date.now()}`
+        try {
+          const result = await mermaid.render(renderId, validCode)
+          if (active) {
+            setSvg(result.svg)
+            setError(null)
           }
+          return
+        } catch (renderErr) {
+          cleanupMermaidTempNode(renderId)
+          lastError = renderErr
         }
-        if (active) {
-          setSvg('')
-          setError(firstErr instanceof Error ? firstErr.message : 'Mermaid 렌더링에 실패했습니다.')
-        }
+      }
+
+      if (active) {
+        setSvg('')
+        setError(lastError instanceof Error ? lastError.message : 'Mermaid 렌더링에 실패했습니다.')
       }
     }
     void render()
