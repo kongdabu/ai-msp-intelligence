@@ -1,12 +1,15 @@
 package com.aimsp.intelligence.config;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ApiTokenFilterTest {
 
@@ -74,5 +77,29 @@ class ApiTokenFilterTest {
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(chain.getRequest()).isNotNull();
+    }
+
+    @Test
+    void 운영_프로필에서_토큰이_비어있으면_기동을_차단한다() {
+        ApiTokenFilter filter = new ApiTokenFilter();
+        MockEnvironment env = new MockEnvironment();
+        env.setActiveProfiles("prod");
+        ReflectionTestUtils.setField(filter, "environment", env);
+        ReflectionTestUtils.setField(filter, "secretToken", "");
+
+        assertThatThrownBy(filter::validateProductionSecurityConfig)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("API_SECRET_TOKEN");
+    }
+
+    @Test
+    void 운영_프로필에서_토큰이_설정되어_있으면_정상_기동한다() {
+        ApiTokenFilter filter = new ApiTokenFilter();
+        MockEnvironment env = new MockEnvironment();
+        env.setActiveProfiles("prod");
+        ReflectionTestUtils.setField(filter, "environment", env);
+        ReflectionTestUtils.setField(filter, "secretToken", "prod-secret-token-value");
+
+        assertThatCode(filter::validateProductionSecurityConfig).doesNotThrowAnyException();
     }
 }

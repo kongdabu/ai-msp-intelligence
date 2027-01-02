@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PastOrPresent;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
@@ -23,11 +24,11 @@ public final class RadarReportDto {
             @NotNull @PastOrPresent LocalDate reportDate,
             @NotBlank @Size(max = 80) String reportType,
             @NotBlank @Size(max = 300) String title,
-            @NotBlank String executiveView,
-            @NotBlank String strategicInterpretation,
-            @NotBlank String markdown,
+            @NotBlank @Size(max = 10000) String executiveView,
+            @NotBlank @Size(max = 20000) String strategicInterpretation,
+            @NotBlank @Size(max = 200000) String markdown,
             @Size(max = 100) String promptVersion,
-            @NotEmpty List<@NotNull @Valid SignalRequest> signals
+            @NotEmpty @Size(max = 50) List<@NotNull @Valid SignalRequest> signals
     ) {
     }
 
@@ -35,23 +36,23 @@ public final class RadarReportDto {
             @NotBlank @Size(max = 160) String company,
             @NotBlank @Size(max = 80) String category,
             @NotBlank @Size(max = 40) String importance,
-            @NotBlank String signal,
-            @NotBlank String fact,
-            @NotBlank String whatChanged,
-            @NotBlank String industryImpact,
-            String opportunity,
-            String threat,
-            String structuralRisk,
-            String practicalImplication,
-            @NotBlank String recommendedAction,
-            @NotEmpty List<@NotNull @Valid SourceRequest> sources
+            @NotBlank @Size(max = 2000) String signal,
+            @NotBlank @Size(max = 5000) String fact,
+            @NotBlank @Size(max = 5000) String whatChanged,
+            @NotBlank @Size(max = 5000) String industryImpact,
+            @Size(max = 5000) String opportunity,
+            @Size(max = 5000) String threat,
+            @Size(max = 5000) String structuralRisk,
+            @Size(max = 5000) String practicalImplication,
+            @NotBlank @Size(max = 5000) String recommendedAction,
+            @NotEmpty @Size(max = 20) List<@NotNull @Valid SourceRequest> sources
     ) {
     }
 
     public record SourceRequest(
             @NotBlank @Size(max = 200) String publisher,
             @NotBlank @Size(max = 500) String title,
-            @NotBlank @Size(max = 2000) String url,
+            @NotBlank @Size(max = 2000) @Pattern(regexp = "^(?i)https?://.*", message = "출처 URL은 http:// 또는 https:// 스킴만 허용됩니다.") String url,
             @PastOrPresent LocalDate publishedDate,
             @NotBlank @Size(max = 80) String sourceType
     ) {

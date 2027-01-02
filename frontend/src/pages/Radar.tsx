@@ -1,3 +1,4 @@
+import { toSafeHttpUrl } from '../utils/safeUrl'
 import {
   Activity,
   ChevronLeft,
@@ -481,14 +482,23 @@ export default function Radar() {
 
               {/* 원문 링크 */}
               <div className="pt-2">
-                <a
-                  href={selectedSignal.sourceUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 transition-colors shadow-xs"
-                >
-                  원문 기사 출처 열기 <ExternalLink size={13} />
-                </a>
+                {(() => {
+                  const safeUrl = toSafeHttpUrl(selectedSignal.sourceUrl)
+                  return safeUrl ? (
+                    <a
+                      href={safeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 transition-colors shadow-xs"
+                    >
+                      원문 기사 출처 열기 <ExternalLink size={13} />
+                    </a>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-xl bg-slate-200 px-4 py-2 text-xs font-semibold text-slate-500">
+                      유효하지 않은 출처 URL
+                    </span>
+                  )
+                })()}
               </div>
             </article>
           ) : (

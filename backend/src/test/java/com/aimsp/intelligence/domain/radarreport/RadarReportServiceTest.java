@@ -108,6 +108,22 @@ class RadarReportServiceTest {
                 .hasMessageContaining("시작일");
     }
 
+    @Test
+    @DisplayName("출처 URL이 http/https가 아닌 javascript 스킴이면 서비스 계층에서도 거부한다")
+    void upsert_shouldRejectNonHttpSourceUrl() {
+        LocalDate date = LocalDate.of(2026, 8, 29);
+        RadarReportDto.SourceRequest maliciousSource = new RadarReportDto.SourceRequest(
+                "Evil", "피싱", "javascript:alert(1)", date, "OFFICIAL");
+        RadarReportDto.SignalRequest signal = new RadarReportDto.SignalRequest("OpenAI", "AI_PRICING", "HIGH", "신호",
+                "사실", "변화", "산업 영향", null, null, null, null, "권고", List.of(maliciousSource));
+        RadarReportDto.UpsertRequest req = new RadarReportDto.UpsertRequest(date, "AI_SERVICES_RADAR", "제목",
+                "요약", "해석", "# 본문", "v1", List.of(signal));
+
+        assertThatThrownBy(() -> radarReportService.upsert(req))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("http");
+    }
+
     private RadarReportDto.UpsertRequest request(LocalDate reportDate, String title, String company) {
         RadarReportDto.SourceRequest source = new RadarReportDto.SourceRequest("OpenAI", "공식 발표", "https://openai.com/news", reportDate, "OFFICIAL");
         RadarReportDto.SignalRequest signal = new RadarReportDto.SignalRequest(company, "AI_PRICING", "HIGH", "가격 신호",

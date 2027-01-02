@@ -28,9 +28,10 @@ public class TrendNewsGenerator {
     private static final int MIN_SOURCE_ARTICLES = 3;
     private static final Pattern ARTICLE_CITATION_PATTERN = Pattern.compile("\\[기사\\s*#(\\d+)]");
 
-    private static final String PROMPT_TEMPLATE = """
+    private static final String SYSTEM_INSTRUCTION = """
             너는 한국 금융·공공 엔터프라이즈 시장을 담당하는 AI MSP 전략 에디터다.
-            아래 최근 30일간 수집된 기사를 비교 분석해, 여러 기사에서 공통적으로 반복·확산되는 Hot Trend Top 3를 작성해줘.
+            제공된 최근 30일간 수집 기사를 비교 분석해, 여러 기사에서 공통적으로 반복·확산되는 Hot Trend Top 3를 작성해줘.
+            """ + PromptSanitizer.UNTRUSTED_DATA_DEFENSE_RULE + """
 
             [중요 원칙]
             - 단일 기업의 일회성 발표가 아니라, 최소 3개 기사로 확인되는 공통 흐름만 선정한다.
@@ -47,9 +48,6 @@ public class TrendNewsGenerator {
             [출력 형식]
             JSON만 출력한다.
             {"trends":[{"title":"제목 45자 이내","summary":"한 줄 요약 180자 이내","content":"블로그 본문","hotScore":86,"confidence":82,"keywords":["키워드1","키워드2"],"actionItems":["검토할 액션 1","검토할 액션 2"],"sourceArticles":[{"id":1,"relevance":88}]}]}
-
-            [분석 기사]
-            %s
             """;
 
     private final GeminiApiClient geminiApiClient;
@@ -64,8 +62,9 @@ public class TrendNewsGenerator {
         for (Article article : sample) articleById.put(article.getId(), article);
 
         try {
-            String prompt = String.format(PROMPT_TEMPLATE, buildArticlesJson(sample));
-            String response = geminiApiClient.call(prompt);
+            String userPrompt = "[분석 기사]\n"
+                    + PromptSanitizer.wrapUntrustedJson("untrusted-articles", buildArticlesJson(sample), 40000);
+            String response = geminiApiClient.call(SYSTEM_INSTRUCTION, userPrompt);
             if (response == null) return List.of();
 
             int minRelevance = systemConfigService.getOrCreate().getMinRelevanceScoreForInsight();

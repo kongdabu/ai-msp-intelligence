@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { toSafeHttpUrl } from '../utils/safeUrl'
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -216,9 +217,18 @@ function ReportDetail({ report, signals, signalQuery, onSignalQueryChange, showM
         {signal.sources.length > 0 && <div className="mt-2 border-t border-slate-200 pt-2">
           <p className="mb-1 text-[11px] font-bold text-slate-500">근거 출처</p>
           <div className="flex flex-wrap gap-1.5">
-            {signal.sources.map((source) => <a key={source.id} href={source.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-blue-700 hover:border-blue-300 hover:bg-blue-50">
-              {source.publisher}: {source.title}<ArrowUpRight size={11} />
-            </a>)}
+            {signal.sources.map((source) => {
+              const safeUrl = toSafeHttpUrl(source.url)
+              return safeUrl ? (
+                <a key={source.id} href={safeUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-blue-700 hover:border-blue-300 hover:bg-blue-50">
+                  {source.publisher}: {source.title}<ArrowUpRight size={11} />
+                </a>
+              ) : (
+                <span key={source.id} className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-100 px-2 py-1 text-[11px] text-slate-500">
+                  {source.publisher}: {source.title} (유효하지 않은 링크)
+                </span>
+              )
+            })}
           </div>
         </div>}
       </article>)}

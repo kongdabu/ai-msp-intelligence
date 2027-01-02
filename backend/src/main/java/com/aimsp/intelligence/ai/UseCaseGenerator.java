@@ -22,22 +22,11 @@ import java.util.List;
 @RequiredArgsConstructor
 public class UseCaseGenerator {
 
-    private static final String PROMPT_TEMPLATE = """
+    private static final String SYSTEM_INSTRUCTION = """
             너는 한국 금융·공공·엔터프라이즈 AX 프로젝트를 이끄는 시니어 FDE이자 비즈니스 아키텍트다.
-            아래 고객 과제 정보, As-Is 업무 프로세스, 미팅에서 식별된 Pain Point를 바탕으로
+            제공된 고객 과제 정보, As-Is 업무 프로세스, 미팅에서 식별된 Pain Point를 바탕으로
             실제 PoC 및 본사업으로 추진할 만한 [AX 유스케이스 후보 4~6건]을 한국어 JSON으로 도출해줘.
-
-            [과제 정보]
-            - 고객사: %s / 산업: %s
-            - 과제명: %s
-            - 목표: %s
-            - 클라우드 선호: %s / 망분리 정책: %s
-
-            [As-Is 업무 프로세스]
-            %s
-
-            [미팅에서 식별된 Pain Point 및 요구사항 후보]
-            %s
+            """ + PromptSanitizer.UNTRUSTED_DATA_DEFENSE_RULE + """
 
             [평가 기준]
             - category: RAG | AGENT | DOC_AUTOMATION | COPILOT | ANALYTICS | AIOPS 중 하나
@@ -54,7 +43,7 @@ public class UseCaseGenerator {
                   "category": "AGENT",
                   "description": "구체적인 AI 적용 방식 및 업무 변화 설명",
                   "targetProcess": "대상 As-Is 업무 단계명",
-                  "expectedEffect": "정량/정성 기대효과 (예: 심사 시간 40%% 단축)",
+                  "expectedEffect": "정량/정성 기대효과 (예: 심사 시간 40% 단축)",
                   "businessValueScore": 5,
                   "feasibilityScore": 4,
                   "dataReadiness": "MEDIUM",
@@ -118,19 +107,27 @@ public class UseCaseGenerator {
             meetingText.append("- 분석된 미팅 이력 없음\n");
         }
 
-        String prompt = String.format(
-                PROMPT_TEMPLATE,
+        String contextInfo = String.format("""
+                - 고객사: %s / 산업: %s
+                - 과제명: %s
+                - 목표: %s
+                - 클라우드 선호: %s / 망분리 정책: %s
+                """,
                 maskCtx.mask(engagement.getClientName()),
                 engagement.getIndustry(),
                 maskCtx.mask(engagement.getTitle()),
                 maskCtx.mask(nvl(engagement.getObjective())),
                 engagement.getCloudPreference(),
-                engagement.getNetworkPolicy(),
-                processText,
-                meetingText
-        );
+                engagement.getNetworkPolicy());
 
-        String response = geminiApiClient.call(prompt);
+        String userPrompt = "[과제 정보]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-engagement-context", contextInfo, 4000)
+                + "\n\n[As-Is 업무 프로세스]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-business-processes", processText.toString(), 12000)
+                + "\n\n[미팅에서 식별된 Pain Point 및 요구사항 후보]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-meeting-findings", meetingText.toString(), 12000);
+
+        String response = geminiApiClient.call(SYSTEM_INSTRUCTION, userPrompt);
         if (response == null || response.isBlank()) {
             throw new AiApiUnavailableException("Gemini AX 유스케이스 도출 응답을 받지 못했습니다.");
         }

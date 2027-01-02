@@ -4,6 +4,7 @@ import com.aimsp.intelligence.domain.analysis.BusinessProcess;
 import com.aimsp.intelligence.domain.analysis.Requirement;
 import com.aimsp.intelligence.domain.analysis.UseCase;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 import java.time.LocalDateTime;
 
@@ -14,12 +15,12 @@ public class AnalysisDto {
 
     public record ProcessRequest(
             Integer stepOrder,
-            @NotBlank(message = "업무 단계명은 필수입니다.") String name,
-            String ownerRole,
-            String currentSystem,
-            String avgDuration,
-            String painPoints,
-            String dataSources,
+            @NotBlank(message = "업무 단계명은 필수입니다.") @Size(max = 300) String name,
+            @Size(max = 120) String ownerRole,
+            @Size(max = 300) String currentSystem,
+            @Size(max = 100) String avgDuration,
+            @Size(max = 5000) String painPoints,
+            @Size(max = 3000) String dataSources,
             Long sourceMeetingId
     ) {}
 
@@ -48,15 +49,15 @@ public class AnalysisDto {
     }
 
     public record UseCaseRequest(
-            @NotBlank(message = "유스케이스 제목은 필수입니다.") String title,
-            String category,
-            String description,
-            String targetProcess,
-            String expectedEffect,
+            @NotBlank(message = "유스케이스 제목은 필수입니다.") @Size(max = 300) String title,
+            @Size(max = 80) String category,
+            @Size(max = 5000) String description,
+            @Size(max = 300) String targetProcess,
+            @Size(max = 2000) String expectedEffect,
             Integer businessValueScore,
             Integer feasibilityScore,
-            String dataReadiness,
-            String regulatoryRisk,
+            @Size(max = 40) String dataReadiness,
+            @Size(max = 40) String regulatoryRisk,
             Boolean selectedForArch
     ) {}
 
@@ -91,13 +92,13 @@ public class AnalysisDto {
 
     public record RequirementRequest(
             Long useCaseId,
-            String reqCode,
-            String reqType,
-            @NotBlank(message = "요구사항 제목은 필수입니다.") String title,
-            String description,
-            String acceptanceCriteria,
-            String priority,
-            String sourceTrace
+            @Size(max = 60) String reqCode,
+            @Size(max = 60) String reqType,
+            @NotBlank(message = "요구사항 제목은 필수입니다.") @Size(max = 300) String title,
+            @Size(max = 5000) String description,
+            @Size(max = 5000) String acceptanceCriteria,
+            @Size(max = 40) String priority,
+            @Size(max = 500) String sourceTrace
     ) {}
 
     public record RequirementResponse(

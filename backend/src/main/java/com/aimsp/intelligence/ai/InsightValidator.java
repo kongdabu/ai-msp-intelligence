@@ -20,22 +20,17 @@ public class InsightValidator {
 
     private static final int CONFIDENCE_THRESHOLD = 60;
 
-    private static final String VALIDATION_PROMPT_TEMPLATE = """
+    private static final String SYSTEM_INSTRUCTION = """
             너는 AI MSP 전략 인사이트의 품질 검토관이다.
-            아래 생성된 인사이트들의 품질을 평가해줘.
+            제공된 후보 인사이트들의 품질과 중복 여부를 평가해줘.
+            """ + PromptSanitizer.UNTRUSTED_DATA_DEFENSE_RULE + """
 
             [평가 기준]
             - confidence (0-100): 구체적 사실 기반이고 액션이 명확한가?
               * 70 이상: 구체적 근거, 명확한 비즈니스 액션
               * 60-69: 근거 있으나 일반적
               * 60 미만: 추상적이거나 일반론, 근거 불충분
-            - isDuplicate: 아래 기존 인사이트와 실질적으로 동일한 내용인가?
-
-            [최근 7일 기존 인사이트]
-            %s
-
-            [검토할 인사이트]
-            %s
+            - isDuplicate: 최근 7일 기존 인사이트와 실질적으로 동일한 내용인가?
 
             [출력 형식 - JSON only]
             {"validations":[{"index":0,"confidence":85,"reasoning":"판단근거","isDuplicate":false}]}
@@ -58,10 +53,13 @@ public class InsightValidator {
         }).toList());
 
         String candidatesJson = buildCandidatesJson(candidates);
-        String prompt = String.format(VALIDATION_PROMPT_TEMPLATE, recentJson, candidatesJson);
+        String userPrompt = "[최근 7일 기존 인사이트]\n"
+                + PromptSanitizer.wrapUntrustedJson("untrusted-recent-insights", recentJson, 12000)
+                + "\n\n[검토할 인사이트]\n"
+                + PromptSanitizer.wrapUntrustedJson("untrusted-candidate-insights", candidatesJson, 15000);
 
         try {
-            String response = geminiApiClient.call(prompt);
+            String response = geminiApiClient.call(SYSTEM_INSTRUCTION, userPrompt);
             if (response == null) {
                 log.warn("인사이트 검증 API 응답 없음 - 전체 통과 처리");
                 return candidates;

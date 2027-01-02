@@ -24,11 +24,11 @@ public class InsightGenerator {
     private final ObjectMapper objectMapper;
     private final SystemConfigService systemConfigService;
 
-    private static final String INSIGHT_PROMPT_TEMPLATE = """
+    private static final String SYSTEM_INSTRUCTION_TEMPLATE = """
             너는 한국 AI MSP(Managed Service Provider) 사업의 수석 전략가다.
             금융·공공 엔터프라이즈 시장을 타겟으로 AI Agent 기반 ITO 전환 서비스를 제공한다.
-
-            아래 최근 수집 뉴스를 분석하여 전략 인사이트를 도출해줘.
+            제공된 최근 수집 뉴스를 분석하여 전략 인사이트를 도출해줘.
+            """ + PromptSanitizer.UNTRUSTED_DATA_DEFENSE_RULE + """
 
             [분석 프레임워크]
             1. 경쟁사 동향: LG CNS·SK AX·베스핀글로벌의 움직임과 우리 사업에 주는 시사점
@@ -56,9 +56,6 @@ public class InsightGenerator {
             content: "AI 기술이 다양한 산업에서 활용되고 있으며 앞으로도 성장이 예상됨"
             → 근거 없는 일반론, 비즈니스 액션 불명확
 
-            [중복 방지 - 아래 최근 인사이트와 실질적으로 동일한 내용은 생성 금지]
-            %s
-
             [출력 형식 - 반드시 JSON만 출력, 다른 텍스트 없이]
             {"insights":[{"title":"제목30자이내","content":"분석200자이내","type":"OPPORTUNITY","competitor":"LG_CNS","impactScore":4,"confidence":82,"actionItems":["액션1","액션2"],"sourceArticles":[{"id":1,"relevance":85},{"id":3,"relevance":72}]}]}
 
@@ -66,10 +63,7 @@ public class InsightGenerator {
             competitor는 LG_CNS|SK_AX|BESPIN|PWC|GENERAL 중 하나.
             confidence는 0-100 (이 인사이트의 근거 충실도 자체 평가).
             sourceArticles는 인사이트 도출에 실제로 참조한 기사 목록(최대 5개, 최소 3개). id는 기사 id, relevance는 이 인사이트와의 관련도(0-100 정수).
-
-            [수집 뉴스]
-            %s
-            """; // %d: maxInsights, %s: recentInsightsJson, %s: articlesJson
+            """;
 
     /**
      * 기사 목록으로 전략 인사이트 생성.
@@ -91,10 +85,14 @@ public class InsightGenerator {
 
         String recentInsightsJson = buildRecentInsightsJson(recentInsights);
         String articlesJson = buildArticlesJson(limited);
-        String prompt = String.format(INSIGHT_PROMPT_TEMPLATE, maxInsights, recentInsightsJson, articlesJson);
+        String systemInstruction = String.format(SYSTEM_INSTRUCTION_TEMPLATE, maxInsights);
+        String userPrompt = "[중복 방지 - 아래 최근 인사이트와 실질적으로 동일한 내용은 생성 금지]\n"
+                + PromptSanitizer.wrapUntrustedJson("untrusted-recent-insights", recentInsightsJson, 12000)
+                + "\n\n[수집 뉴스]\n"
+                + PromptSanitizer.wrapUntrustedJson("untrusted-articles", articlesJson, 30000);
 
         try {
-            String response = geminiApiClient.call(prompt);
+            String response = geminiApiClient.call(systemInstruction, userPrompt);
             if (response == null) {
                 log.warn("인사이트 생성 실패 (API 응답 없음)");
                 return result;

@@ -40,6 +40,8 @@ spring:
 
 server:
   port: 8080
+  # Tomcat RemoteIpValve(native)를 사용해 사설/내부 리버스 프록시에서 전달된 X-Forwarded-For만 신뢰한다.
+  forward-headers-strategy: native
 
 app:
   gemini:
@@ -63,6 +65,8 @@ app:
     secret-token: ${API_SECRET_TOKEN:}
     rate-limit:
       manual-jobs-per-minute: ${MANUAL_JOB_RATE_LIMIT_PER_MINUTE:5}
+      auth-verify-per-minute: ${AUTH_VERIFY_RATE_LIMIT_PER_MINUTE:10}
+      trust-forwarded-for: ${RATE_LIMIT_TRUST_FORWARDED_FOR:false}
 logging:
   level:
     com.aimsp: INFO

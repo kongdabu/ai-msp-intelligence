@@ -4,6 +4,7 @@ import com.aimsp.intelligence.domain.architecture.ArchitectureDecisionRecord;
 import com.aimsp.intelligence.domain.architecture.ArchitecturePattern;
 import com.aimsp.intelligence.domain.architecture.ArchitectureQaLog;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -16,41 +17,41 @@ public class ArchitectureDto {
 
     public record GenerateRevisionRequest(
             Long parentRevisionId,
-            String triggerType,       // INITIAL | CONTEXT_UPDATE | QUESTION | REFINEMENT | BRANCH
-            String focusOption,       // AUTO | OSS_OPTIMAL | AWS_NATIVE | AZURE_NATIVE | GCP_NATIVE | GCP_OSS_HYBRID
-            String title,
-            String userPrompt,        // 현황 변경, 제약 조건, 고객 질문 원문
-            Long sourceQaLogId        // Q&A에서 버전 승격 시 연결 ID
+            @Size(max = 60) String triggerType,       // INITIAL | CONTEXT_UPDATE | QUESTION | REFINEMENT | BRANCH
+            @Size(max = 60) String focusOption,       // AUTO | OSS_OPTIMAL | AWS_NATIVE | AZURE_NATIVE | GCP_NATIVE | GCP_OSS_HYBRID
+            @Size(max = 300) String title,
+            @Size(max = 5000) String userPrompt,      // 현황 변경, 제약 조건, 고객 질문 원문
+            Long sourceQaLogId                        // Q&A에서 버전 승격 시 연결 ID
     ) {}
 
     public record UpdateRevisionStatusRequest(
-            @NotBlank(message = "상태값은 필수입니다.") String status,
-            String title
+            @NotBlank(message = "상태값은 필수입니다.") @Size(max = 60) String status,
+            @Size(max = 300) String title
     ) {}
 
     public record QaRequest(
-            @NotBlank(message = "질문 또는 현황 내용을 입력해 주세요.") String question
+            @NotBlank(message = "질문 또는 현황 내용을 입력해 주세요.") @Size(max = 5000) String question
     ) {}
 
     public record AdrRequest(
             Long revisionId,
-            @NotBlank(message = "ADR 제목은 필수입니다.") String title,
-            String status,
-            String context,
-            String optionsConsidered,
-            String decision,
-            String consequences
+            @NotBlank(message = "ADR 제목은 필수입니다.") @Size(max = 300) String title,
+            @Size(max = 60) String status,
+            @Size(max = 5000) String context,
+            @Size(max = 5000) String optionsConsidered,
+            @Size(max = 5000) String decision,
+            @Size(max = 5000) String consequences
     ) {}
 
     public record PatternRequest(
-            @NotBlank(message = "패턴명은 필수입니다.") String name,
-            @NotBlank(message = "스택 유형은 필수입니다.") String stackType,
-            @NotBlank(message = "카테고리는 필수입니다.") String category,
-            @NotBlank(message = "요약은 필수입니다.") String summary,
-            List<String> components,
-            String prosCons,
-            String mermaidTemplate,
-            String suitableIndustries
+            @NotBlank(message = "패턴명은 필수입니다.") @Size(max = 200) String name,
+            @NotBlank(message = "스택 유형은 필수입니다.") @Size(max = 80) String stackType,
+            @NotBlank(message = "카테고리는 필수입니다.") @Size(max = 80) String category,
+            @NotBlank(message = "요약은 필수입니다.") @Size(max = 2000) String summary,
+            @Size(max = 50) List<@Size(max = 120) String> components,
+            @Size(max = 5000) String prosCons,
+            @Size(max = 20000) String mermaidTemplate,
+            @Size(max = 500) String suitableIndustries
     ) {}
 
     public record RevisionResponse(

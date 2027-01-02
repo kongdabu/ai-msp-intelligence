@@ -21,17 +21,10 @@ import java.util.List;
 @RequiredArgsConstructor
 public class MeetingNoteAnalyzer {
 
-    private static final String PROMPT_TEMPLATE = """
+    private static final String SYSTEM_INSTRUCTION = """
             너는 한국 엔터프라이즈 AX 과제를 수행하는 시니어 FDE(Forward Deployed Engineer)이자 비즈니스 애널리스트다.
-            아래 고객 미팅 메모 원문을 정밀 분석하여, 후속 업무 분석(유스케이스/요구사항) 및 아키텍처 설계에 바로 활용할 수 있도록 구조화해줘.
-
-            [과제 정보]
-            - 고객사: %s / 산업: %s
-            - 과제명: %s
-            - 미팅명: %s (%s)
-
-            [미팅 메모 원문]
-            %s
+            제공된 고객 미팅 메모 원문을 정밀 분석하여, 후속 업무 분석(유스케이스/요구사항) 및 아키텍처 설계에 바로 활용할 수 있도록 구조화해줘.
+            """ + PromptSanitizer.UNTRUSTED_DATA_DEFENSE_RULE + """
 
             [출력 형식 - JSON only]
             {
@@ -77,17 +70,22 @@ public class MeetingNoteAnalyzer {
         }
 
         PrivacyMaskingHelper.MaskingContext maskCtx = privacyMaskingHelper.buildContext(engagement, stakeholders);
-        String prompt = String.format(
-                PROMPT_TEMPLATE,
+        String contextInfo = String.format("""
+                - 고객사: %s / 산업: %s
+                - 과제명: %s
+                - 미팅명: %s (%s)
+                """,
                 maskCtx.mask(engagement.getClientName()),
                 engagement.getIndustry(),
                 maskCtx.mask(engagement.getTitle()),
                 maskCtx.mask(meeting.getTitle()),
-                meeting.getMeetingType(),
-                maskCtx.mask(meeting.getRawNotes())
-        );
+                meeting.getMeetingType());
+        String userPrompt = "[과제 정보]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-engagement-context", contextInfo, 2000)
+                + "\n\n[미팅 메모 원문]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-meeting-notes", maskCtx.mask(meeting.getRawNotes()), 30000);
 
-        String response = geminiApiClient.call(prompt);
+        String response = geminiApiClient.call(SYSTEM_INSTRUCTION, userPrompt);
         if (response == null || response.isBlank()) {
             throw new AiApiUnavailableException("Gemini 미팅 메모 분석 응답을 받지 못했습니다.");
         }

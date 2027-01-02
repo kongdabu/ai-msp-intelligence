@@ -10,6 +10,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URI;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -120,14 +121,33 @@ public class RadarReportService {
     }
 
     private RadarReportSource toSource(RadarReportSignal signal, RadarReportDto.SourceRequest request) {
+        validateSourceUrl(request.url());
         RadarReportSource source = new RadarReportSource();
         source.setSignal(signal);
         source.setPublisher(request.publisher());
         source.setTitle(request.title());
-        source.setUrl(request.url());
+        source.setUrl(request.url().trim());
         source.setPublishedDate(request.publishedDate());
         source.setSourceType(request.sourceType());
         return source;
+    }
+
+    private void validateSourceUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            throw new IllegalArgumentException("출처 URL은 비어 있을 수 없습니다.");
+        }
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            String scheme = uri.getScheme();
+            if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+                throw new IllegalArgumentException("출처 URL은 http:// 또는 https:// 스킴만 허용됩니다.");
+            }
+            if (uri.getHost() == null || uri.getHost().isBlank()) {
+                throw new IllegalArgumentException("출처 URL의 호스트가 올바르지 않습니다.");
+            }
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("출처 URL은 올바른 http:// 또는 https:// 형식이어야 합니다.", e);
+        }
     }
 
     private void validateDateRange(LocalDate fromDate, LocalDate toDate) {

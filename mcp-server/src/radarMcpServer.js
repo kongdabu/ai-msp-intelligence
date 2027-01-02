@@ -1,10 +1,16 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
+// 외부 AI 클라이언트의 javascript:·data: 등 악성 스킴 주입을 차단하기 위해 http/https만 허용한다.
+const httpUrlSchema = z.string().url().max(2000).refine(
+  (value) => /^https?:\/\//i.test(value),
+  { message: "출처 URL은 http:// 또는 https:// 스킴만 허용됩니다." }
+);
+
 const sourceSchema = z.object({
   publisher: z.string().min(1).max(200),
   title: z.string().min(1).max(500),
-  url: z.string().url().max(2000),
+  url: httpUrlSchema,
   publishedDate: z.string().date().optional(),
   sourceType: z.string().min(1).max(80)
 });
@@ -13,27 +19,27 @@ const signalSchema = z.object({
   company: z.string().min(1).max(160),
   category: z.string().min(1).max(80),
   importance: z.string().min(1).max(40),
-  signal: z.string().min(1),
-  fact: z.string().min(1),
-  whatChanged: z.string().min(1),
-  industryImpact: z.string().min(1),
-  opportunity: z.string().optional(),
-  threat: z.string().optional(),
-  structuralRisk: z.string().optional(),
-  practicalImplication: z.string().optional(),
-  recommendedAction: z.string().min(1),
-  sources: z.array(sourceSchema).min(1)
+  signal: z.string().min(1).max(2000),
+  fact: z.string().min(1).max(5000),
+  whatChanged: z.string().min(1).max(5000),
+  industryImpact: z.string().min(1).max(5000),
+  opportunity: z.string().max(5000).optional(),
+  threat: z.string().max(5000).optional(),
+  structuralRisk: z.string().max(5000).optional(),
+  practicalImplication: z.string().max(5000).optional(),
+  recommendedAction: z.string().min(1).max(5000),
+  sources: z.array(sourceSchema).min(1).max(20)
 });
 
 const reportSchema = {
   reportDate: z.string().date(),
   reportType: z.string().min(1).max(80),
   title: z.string().min(1).max(300),
-  executiveView: z.string().min(1),
-  strategicInterpretation: z.string().min(1),
-  markdown: z.string().min(1),
+  executiveView: z.string().min(1).max(10000),
+  strategicInterpretation: z.string().min(1).max(20000),
+  markdown: z.string().min(1).max(200000),
   promptVersion: z.string().max(100).optional(),
-  signals: z.array(signalSchema).min(1)
+  signals: z.array(signalSchema).min(1).max(50)
 };
 
 function textResult(data) {

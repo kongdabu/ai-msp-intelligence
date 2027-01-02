@@ -30,28 +30,16 @@ import java.util.function.BiConsumer;
 @RequiredArgsConstructor
 public class ArchitectureAgentOrchestrator {
 
-    private static final String STEP1_OPTION_PROMPT = """
+    private static final String STEP1_OPTION_SYSTEM = """
             너는 한국 금융·공공·엔터프라이즈 AX 시스템을 총괄하는 수석 엔터프라이즈 아키텍트(Principal FDE Architect)다.
-            아래 1단계(고객 현황·미팅)와 2단계(As-Is 프로세스·AX 유스케이스·요구사항) 정보, 그리고 사용자의 최신 현황·질문을 분석하여
+            제공된 1단계(고객 현황·미팅)와 2단계(As-Is 프로세스·AX 유스케이스·요구사항) 정보, 그리고 사용자의 최신 현황·질문을 분석하여
             고객에게 제안할 최적의 아키텍처 옵션을 비교 평가해줘.
+            """ + PromptSanitizer.UNTRUSTED_DATA_DEFENSE_RULE + """
 
             [반드시 비교해야 할 3개 축 (총 3~5개 옵션)]
             1. OSS_OPTIMAL: 오픈소스 기반 최적 조합 (vLLM/SGLang, LangGraph, Qdrant/pgvector, LiteLLM, Keycloak, Langfuse, Kubernetes/망분리 대응)
             2. Global CSP 네이티브: 고객 환경에 맞는 AWS_NATIVE(Bedrock/AgentCore/OpenSearch/EKS), AZURE_NATIVE(Azure OpenAI/AI Foundry/AI Search/AKS), GCP_NATIVE(Vertex AI/Agent Builder/AlloyDB/GKE) 중 적합한 1~2개 이상
             3. GCP_OSS_HYBRID: GCP 인프라·데이터·모델가든(GKE/Cloud Run, Vertex AI Model Garden, Cloud SQL pgvector/BigQuery) + 오픈소스 오케스트레이션·게이트웨이·관측성(LangGraph, LiteLLM, Langfuse 등) 최적 하이브리드 조합
-
-            [과제 컨텍스트]
-            %s
-
-            [이전 버전 컨텍스트 (있는 경우)]
-            %s
-
-            [사용자가 제시한 최신 현황 · 질문 · 제약 조건]
-            - 집중 검토 옵션 요청: %s
-            - 현황/질문 원문: %s
-
-            [참고 가능한 레퍼런스 패턴]
-            %s
 
             [출력 형식 - JSON only]
             {
@@ -79,19 +67,11 @@ public class ArchitectureAgentOrchestrator {
             }
             """;
 
-    private static final String STEP2_DESIGN_PROMPT = """
+    private static final String STEP2_DESIGN_SYSTEM = """
             너는 한국 엔터프라이즈 AX 상세설계서(SDS: Software & System Detailed Design Specification)를 집필하는 수석 아키텍트다.
-            아래 [과제 컨텍스트], [1단계 멀티 옵션 비교 결과], [사용자 현황/질문]을 바탕으로
+            제공된 [과제 컨텍스트], [1단계 멀티 옵션 비교 결과], [사용자 현황/질문]을 바탕으로
             고객에게 즉시 제안하고 구축에 착수할 수 있는 수준의 **HLD + LLD 상세설계서**를 작성해줘.
-
-            [과제 컨텍스트]
-            %s
-
-            [선택·추천된 아키텍처 방향 및 옵션 비교 결과]
-            %s
-
-            [사용자 현황 · 질문 · 보완 피드백]
-            %s
+            """ + PromptSanitizer.UNTRUSTED_DATA_DEFENSE_RULE + """
 
             [상세설계서 필수 구성 (detailedDesignMd 마크다운 본문에 7개 챕터 모두 포함)]
             ## 1. 설계 개요 및 아키텍처 원칙
@@ -142,18 +122,10 @@ public class ArchitectureAgentOrchestrator {
             }
             """;
 
-    private static final String STEP3_CRITIC_PROMPT = """
+    private static final String STEP3_CRITIC_SYSTEM = """
             너는 금융·공공 엔터프라이즈 AI 아키텍처 심의위원장(Architecture Critic & Reviewer)이다.
-            아래 [고객 요구사항 및 제약 조건]과 [생성된 상세설계서 초안]을 엄격하게 교차 검증해줘.
-
-            [요구사항 및 제약]
-            %s
-
-            [사용자 현황·질문]
-            %s
-
-            [생성된 상세설계서 요약 및 본문 일부]
-            %s
+            제공된 [고객 요구사항 및 제약 조건]과 [생성된 상세설계서 초안]을 엄격하게 교차 검증해줘.
+            """ + PromptSanitizer.UNTRUSTED_DATA_DEFENSE_RULE + """
 
             [검증 항목]
             1. MUST 요구사항 및 사용자 질문이 구체적으로 반영되었는가?
@@ -171,22 +143,11 @@ public class ArchitectureAgentOrchestrator {
             }
             """;
 
-    private static final String QA_PROMPT_TEMPLATE = """
+    private static final String QA_SYSTEM_INSTRUCTION = """
             너는 이 고객 과제의 담당 수석 FDE 아키텍트다.
-            아래 현재 아키텍처 버전(v%d)의 설계 내용과 고객 과제 컨텍스트를 바탕으로,
+            제공된 현재 아키텍처 버전의 설계 내용과 고객 과제 컨텍스트를 바탕으로,
             FDE가 입력한 [고객 현황 변경 또는 아키텍처 질문]에 대해 명확하고 실무적인 답변을 제시해줘.
-
-            [과제 정보]
-            - 고객사: %s / 산업: %s / 과제: %s
-            - 망분리: %s / 클라우드 선호: %s
-
-            [현재 아키텍처 버전 v%d 요약]
-            - 추천 옵션: %s
-            - 경영진 요약: %s
-            - 상세설계서: %s
-
-            [FDE 질문 / 추가 현황]
-            %s
+            """ + PromptSanitizer.UNTRUSTED_DATA_DEFENSE_RULE + """
 
             [출력 형식 - JSON only]
             {
@@ -250,8 +211,19 @@ public class ArchitectureAgentOrchestrator {
         progressCallback.accept("SYNTHESIZING_OPTIONS", 20);
         trace.add(traceEntry("1. 컨텍스트 종합 및 멀티 옵션 탐색", "OSS / Global CSP(AWS·Azure·GCP) / GCP+OSS 옵션 비교 시작"));
 
+        String step1UserPrompt = "[과제 컨텍스트]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-engagement-context", fullContext, 20000)
+                + "\n\n[이전 버전 컨텍스트 (있는 경우)]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-parent-revision", parentContext, 4000)
+                + "\n\n[사용자가 제시한 최신 현황 · 질문 · 제약 조건]\n"
+                + "- 집중 검토 옵션 요청: " + PromptSanitizer.sanitizePlainText(safeFocus, 60) + "\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-user-prompt", maskedUserPrompt, 5000)
+                + "\n\n[참고 가능한 레퍼런스 패턴]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-reference-patterns", patternContext, 4000);
+
         String step1Raw = callGeminiOrThrow(
-                String.format(STEP1_OPTION_PROMPT, fullContext, parentContext, safeFocus, maskedUserPrompt, patternContext),
+                STEP1_OPTION_SYSTEM,
+                step1UserPrompt,
                 "멀티 옵션 아키텍처 탐색"
         );
         JsonNode step1Node = parseJsonOrThrow(step1Raw, "멀티 옵션 비교 결과");
@@ -284,8 +256,15 @@ public class ArchitectureAgentOrchestrator {
         trace.add(traceEntry("3. 아키텍처 크리틱 검증", "요구사항·망분리·보안·스택 정합성·비용 현실성 교차 검증"));
 
         String draftSnippet = truncate(designNode.path("detailedDesignMd").asText(""), 6000);
+        String criticUserPrompt = "[요구사항 및 제약]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-engagement-context", fullContext, 20000)
+                + "\n\n[사용자 현황·질문]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-user-prompt", maskedUserPrompt, 5000)
+                + "\n\n[생성된 상세설계서 요약 및 본문 일부]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-draft-design", draftSnippet, 6500);
         String criticRaw = callGeminiOrThrow(
-                String.format(STEP3_CRITIC_PROMPT, fullContext, maskedUserPrompt, draftSnippet),
+                STEP3_CRITIC_SYSTEM,
+                criticUserPrompt,
                 "아키텍처 크리틱 검증"
         );
         JsonNode criticNode = parseJsonOrThrow(criticRaw, "아키텍처 크리틱 리포트");
@@ -338,9 +317,14 @@ public class ArchitectureAgentOrchestrator {
             String question
     ) {
         PrivacyMaskingHelper.MaskingContext maskCtx = privacyMaskingHelper.buildContext(engagement, stakeholders);
-        String prompt = String.format(
-                QA_PROMPT_TEMPLATE,
-                revision.getVersionNo(),
+        String contextInfo = String.format("""
+                - 고객사: %s / 산업: %s / 과제: %s
+                - 망분리: %s / 클라우드 선호: %s
+                - 현재 아키텍처 버전: v%d
+                - 추천 옵션: %s
+                - 경영진 요약: %s
+                - 상세설계서: %s
+                """,
                 maskCtx.mask(engagement.getClientName()),
                 engagement.getIndustry(),
                 maskCtx.mask(engagement.getTitle()),
@@ -349,11 +333,15 @@ public class ArchitectureAgentOrchestrator {
                 revision.getVersionNo(),
                 nvl(revision.getRecommendedOption(), "미정"),
                 maskCtx.mask(nvl(revision.getExecutiveSummary(), "")),
-                maskCtx.mask(truncate(nvl(revision.getDetailedDesignMd(), ""), 6000)),
-                maskCtx.mask(question)
+                maskCtx.mask(truncate(nvl(revision.getDetailedDesignMd(), ""), 6000))
         );
 
-        String raw = callGeminiOrThrow(prompt, "아키텍처 버전 Q&A");
+        String userPrompt = "[과제 및 현재 아키텍처 컨텍스트]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-architecture-context", contextInfo, 10000)
+                + "\n\n[FDE 질문 / 추가 현황]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-user-question", maskCtx.mask(question), 5000);
+
+        String raw = callGeminiOrThrow(QA_SYSTEM_INSTRUCTION, userPrompt, "아키텍처 버전 Q&A");
         JsonNode node = parseJsonOrThrow(raw, "아키텍처 Q&A 응답");
         return new QaResult(
                 maskCtx.unmask(node.path("answer").asText("")),
@@ -362,15 +350,22 @@ public class ArchitectureAgentOrchestrator {
     }
 
     private JsonNode runDetailedDesignAuthor(String fullContext, String optionSummary, String userFeedback) {
+        String step2UserPrompt = "[과제 컨텍스트]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-engagement-context", fullContext, 20000)
+                + "\n\n[선택·추천된 아키텍처 방향 및 옵션 비교 결과]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-option-summary", optionSummary, 8000)
+                + "\n\n[사용자 현황 · 질문 · 보완 피드백]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-user-feedback", userFeedback, 8000);
         String raw = callGeminiOrThrow(
-                String.format(STEP2_DESIGN_PROMPT, fullContext, optionSummary, userFeedback),
+                STEP2_DESIGN_SYSTEM,
+                step2UserPrompt,
                 "상세설계서 집필"
         );
         return parseJsonOrThrow(raw, "상세설계서 JSON");
     }
 
-    private String callGeminiOrThrow(String prompt, String stepLabel) {
-        String response = geminiApiClient.call(prompt);
+    private String callGeminiOrThrow(String systemInstruction, String userPrompt, String stepLabel) {
+        String response = geminiApiClient.call(systemInstruction, userPrompt);
         if (response == null || response.isBlank()) {
             throw new AiApiUnavailableException("Gemini " + stepLabel + " 응답을 받지 못했습니다.");
         }

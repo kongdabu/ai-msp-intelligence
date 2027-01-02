@@ -23,24 +23,11 @@ import java.util.List;
 @RequiredArgsConstructor
 public class RequirementGenerator {
 
-    private static final String PROMPT_TEMPLATE = """
+    private static final String SYSTEM_INSTRUCTION = """
             너는 한국 금융·공공 엔터프라이즈 AX 시스템의 수석 솔루션 아키텍트 겸 BA다.
-            아래 선택된 AX 유스케이스, As-Is 시스템/프로세스, 미팅 요구사항 후보, 보안/망분리 정책을 바탕으로
+            제공된 선택 AX 유스케이스, As-Is 시스템/프로세스, 미팅 요구사항 후보, 보안/망분리 정책을 바탕으로
             3단계 상세 아키텍처 설계의 직접 입력이 되는 [요구사항 정의서 초안 8~12건]을 한국어 JSON으로 작성해줘.
-
-            [과제 정보]
-            - 고객사: %s / 산업: %s
-            - 과제명: %s
-            - 클라우드 선호: %s / 망분리 정책: %s
-
-            [아키텍처 설계 대상 유스케이스]
-            %s
-
-            [As-Is 시스템 및 프로세스]
-            %s
-
-            [미팅에서 나온 요구사항 후보]
-            %s
+            """ + PromptSanitizer.UNTRUSTED_DATA_DEFENSE_RULE + """
 
             [규칙]
             - reqType은 FUNCTIONAL, NON_FUNCTIONAL, SECURITY, INTEGRATION, DATA 5가지를 균형 있게 포함한다.
@@ -113,19 +100,27 @@ public class RequirementGenerator {
         }
         if (reqCandText.isEmpty()) reqCandText.append("- 미팅 요구사항 후보 없음\n");
 
-        String prompt = String.format(
-                PROMPT_TEMPLATE,
+        String contextInfo = String.format("""
+                - 고객사: %s / 산업: %s
+                - 과제명: %s
+                - 클라우드 선호: %s / 망분리 정책: %s
+                """,
                 maskCtx.mask(engagement.getClientName()),
                 engagement.getIndustry(),
                 maskCtx.mask(engagement.getTitle()),
                 engagement.getCloudPreference(),
-                engagement.getNetworkPolicy(),
-                ucText,
-                procText,
-                reqCandText
-        );
+                engagement.getNetworkPolicy());
 
-        String response = geminiApiClient.call(prompt);
+        String userPrompt = "[과제 정보]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-engagement-context", contextInfo, 3000)
+                + "\n\n[아키텍처 설계 대상 유스케이스]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-use-cases", ucText.toString(), 12000)
+                + "\n\n[As-Is 시스템 및 프로세스]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-business-processes", procText.toString(), 10000)
+                + "\n\n[미팅에서 나온 요구사항 후보]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-meeting-requirements", reqCandText.toString(), 10000);
+
+        String response = geminiApiClient.call(SYSTEM_INSTRUCTION, userPrompt);
         if (response == null || response.isBlank()) {
             throw new AiApiUnavailableException("Gemini 요구사항 초안 생성 응답을 받지 못했습니다.");
         }

@@ -18,10 +18,11 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class StrategyReportGenerator {
 
-    private static final String REPORT_PROMPT_TEMPLATE = """
+    private static final String SYSTEM_INSTRUCTION_TEMPLATE = """
             너는 한국 금융·공공·엔터프라이즈 AI 시장을 전문으로 하는 AI 서비스 산업 전략 분석가다.
-            아래 제공된 [검증된 산업 신호(Radar Signals)]를 종합 분석하여,
+            제공된 [검증된 산업 신호(Radar Signals)]를 종합 분석하여,
             "AI 서비스 산업 데일리 브리핑 및 국내 MSP 핵심 실행 과제"를 작성해줘.
+            """ + PromptSanitizer.UNTRUSTED_DATA_DEFENSE_RULE + """
 
             [분석 가이드라인]
             1. 개별 뉴스를 단순 나열하지 말고, 발견된 신호들을 유기적으로 연결하여 산업 구조의 구조적 변화를 설명한다.
@@ -32,9 +33,6 @@ public class StrategyReportGenerator {
                - Agentic ITO / Ops: 기존 모니터링 중심 AIOps에서 자율 실행(Observe→Diagnose→Plan→Execute→Verify→Rollback) 루프로의 전환
             3. 최종적으로 '국내 MSP 관점 Top 3 Action'을 즉시 실행 가능한 수준으로 구체화하여 제시한다.
             4. 모든 텍스트는 전문적이고 실용적인 비즈니스 브리핑 톤(한국어)으로 작성한다.
-
-            [검증된 산업 신호 목록 (최근 7~14일)]
-            %s
 
             [출력 형식 - JSON only]
             {
@@ -87,10 +85,12 @@ public class StrategyReportGenerator {
             signalsContext.append("\n");
         }
 
-        String prompt = String.format(REPORT_PROMPT_TEMPLATE, signalsContext, periodLabel);
+        String systemInstruction = String.format(SYSTEM_INSTRUCTION_TEMPLATE, periodLabel);
+        String userPrompt = "[검증된 산업 신호 목록 (최근 7~14일)]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-radar-signals", signalsContext.toString(), 25000);
 
         try {
-            String response = geminiApiClient.call(prompt);
+            String response = geminiApiClient.call(systemInstruction, userPrompt);
             if (response == null || response.isBlank()) {
                 log.warn("Gemini 전략 보고서 생성 실패 (응답 없음)");
                 return null;

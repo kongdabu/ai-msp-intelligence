@@ -56,11 +56,19 @@ public class GeminiApiClient {
     }
 
     /**
-     * Gemini API 호출 - 단일 텍스트 프롬프트
+     * Gemini API 호출 - 단일 텍스트 프롬프트 (기존 호환용)
      * responseMimeType: application/json 으로 JSON 응답 강제
      */
     public String call(String prompt) {
-        String requestBody = buildRequestBody(prompt);
+        return call(null, prompt);
+    }
+
+    /**
+     * Gemini API 호출 - 시스템 지시(systemInstruction)와 사용자 데이터를 구조적으로 분리하여 호출한다.
+     * responseMimeType: application/json 으로 JSON 응답 강제
+     */
+    public String call(String systemInstruction, String userPrompt) {
+        String requestBody = buildRequestBody(systemInstruction, userPrompt);
         if (requestBody == null) return null;
 
         String apiUrl = appConfig.getGeminiApiUrl() + "/" + appConfig.getGeminiModel()
@@ -158,16 +166,22 @@ public class GeminiApiClient {
         cooldownUntil.accumulateAndGet(nextAllowedAt, Math::max);
     }
 
-    private String buildRequestBody(String prompt) {
+    String buildRequestBody(String systemInstruction, String userPrompt) {
         try {
-            String requestJson = objectMapper.writeValueAsString(
-                objectMapper.createObjectNode()
-                    .set("contents", objectMapper.createArrayNode()
-                        .add(objectMapper.createObjectNode()
+            ObjectNode root = objectMapper.createObjectNode();
+            if (systemInstruction != null && !systemInstruction.isBlank()) {
+                ObjectNode sysInstructionNode = objectMapper.createObjectNode();
+                sysInstructionNode.set("parts", objectMapper.createArrayNode()
+                        .add(objectMapper.createObjectNode().put("text", systemInstruction)));
+                root.set("systemInstruction", sysInstructionNode);
+            }
+            root.set("contents", objectMapper.createArrayNode()
+                    .add(objectMapper.createObjectNode()
+                            .put("role", "user")
                             .set("parts", objectMapper.createArrayNode()
-                                .add(objectMapper.createObjectNode()
-                                    .put("text", prompt))))));
-            ObjectNode root = (ObjectNode) objectMapper.readTree(requestJson);
+                                    .add(objectMapper.createObjectNode()
+                                            .put("text", userPrompt != null ? userPrompt : "")))));
+
             ObjectNode generationConfig = objectMapper.createObjectNode();
             generationConfig.put("maxOutputTokens", appConfig.getMaxTokens());
             generationConfig.put("responseMimeType", "application/json");
