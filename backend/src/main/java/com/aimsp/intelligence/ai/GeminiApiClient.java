@@ -298,6 +298,13 @@ public class GeminiApiClient {
 
             root.put("max_tokens", appConfig.getOpenRouterMaxTokens());
             root.set("response_format", objectMapper.createObjectNode().put("type", "json_object"));
+            String effort = appConfig.getOpenRouterReasoningEffort();
+            if (effort != null && !effort.isBlank()) {
+                ObjectNode reasoning = objectMapper.createObjectNode();
+                reasoning.put("effort", effort.trim().toLowerCase(java.util.Locale.ROOT));
+                reasoning.put("exclude", true);
+                root.set("reasoning", reasoning);
+            }
             return objectMapper.writeValueAsString(root);
         } catch (IOException e) {
             log.error("OpenRouter 요청 바디 생성 실패: {}", e.getMessage());
@@ -339,9 +346,20 @@ public class GeminiApiClient {
             log.error("OpenRouter API가 빈 choices를 반환했습니다.");
             return null;
         }
-        JsonNode message = choices.get(0).path("message");
+        JsonNode firstChoice = choices.get(0);
+        String finishReason = firstChoice.path("finish_reason").asText("");
+        if ("length".equalsIgnoreCase(finishReason)) {
+            JsonNode usage = jsonNode.path("usage");
+            log.warn("OpenRouter 응답이 max_tokens({}) 한도에 도달해 절단되었습니다 (finish_reason=length, completion_tokens={}, prompt_tokens={}).",
+                    appConfig.getOpenRouterMaxTokens(),
+                    usage.path("completion_tokens").asInt(-1),
+                    usage.path("prompt_tokens").asInt(-1));
+        }
+
+        JsonNode message = firstChoice.path("message");
         JsonNode contentNode = message.path("content");
         if (contentNode.isMissingNode() || contentNode.isNull()) {
+            log.warn("OpenRouter message.content가 비어 있습니다 (finish_reason={}).", finishReason);
             return null;
         }
         if (contentNode.isTextual()) {
@@ -380,14 +398,42 @@ public class GeminiApiClient {
     }
 
     /**
-     * DeepSeek 등 일부 모델이 JSON 외곽에 <think> 태그나 ```json 마크다운 코드 펜스를 포함하는 경우
-     * 파서 호환을 위해 순수 JSON 본문만 안전하게 추출한다.
+     * DeepSeek 등 일부 모델이 JSON 외곽에 <think> 태그, ```json 코드 펜스,
+     * 또는 앞뒤 설명 문구를 포함하는 경우 순수 JSON 본문만 안전하게 추출한다.
      */
     static String normalizeJsonResponse(String rawText) {
         if (rawText == null) return null;
         String cleaned = THINK_BLOCK_PATTERN.matcher(rawText).replaceAll("").trim();
+        // 닫히지 않은 선행 <think> 태그가 남아 있고 뒤에 JSON이 이어지면 <think> 구간 제거
+        int openThink = cleaned.toLowerCase(java.util.Locale.ROOT).indexOf("<think>");
+        if (openThink >= 0) {
+            int firstBraceAfterThink = cleaned.indexOf('{', openThink);
+            if (firstBraceAfterThink > openThink) {
+                cleaned = cleaned.substring(firstBraceAfterThink).trim();
+            }
+        }
         cleaned = CODE_FENCE_START.matcher(cleaned).replaceFirst("");
         cleaned = CODE_FENCE_END.matcher(cleaned).replaceFirst("").trim();
+
+        // 앞뒤 설명 문구가 섞여 있으면 가장 바깥쪽 JSON 객체/배열 구간을 추출한다.
+        if (!cleaned.startsWith("{") && !cleaned.startsWith("[")) {
+            int objStart = cleaned.indexOf('{');
+            int arrStart = cleaned.indexOf('[');
+            int start = (objStart >= 0 && (arrStart < 0 || objStart < arrStart)) ? objStart : arrStart;
+            if (start >= 0) {
+                char closeChar = cleaned.charAt(start) == '{' ? '}' : ']';
+                int end = cleaned.lastIndexOf(closeChar);
+                if (end > start) {
+                    return cleaned.substring(start, end + 1).trim();
+                }
+            }
+        } else {
+            char closeChar = cleaned.charAt(0) == '{' ? '}' : ']';
+            int end = cleaned.lastIndexOf(closeChar);
+            if (end > 0 && end < cleaned.length() - 1) {
+                return cleaned.substring(0, end + 1).trim();
+            }
+        }
         return cleaned;
     }
 

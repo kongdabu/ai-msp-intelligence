@@ -376,7 +376,10 @@ public class ArchitectureAgentOrchestrator {
         try {
             return objectMapper.readTree(raw);
         } catch (Exception e) {
-            log.error("{} 파싱 실패: {}", label, e.getMessage());
+            int len = raw != null ? raw.length() : 0;
+            String head = raw != null ? raw.substring(0, Math.min(200, len)).replaceAll("\\s+", " ") : "(null)";
+            String tail = raw != null && len > 200 ? raw.substring(len - 200).replaceAll("\\s+", " ") : "";
+            log.error("{} 파싱 실패 (len={}): {} | head=[{}] | tail=[{}]", label, len, e.getMessage(), head, tail);
             throw new AiApiUnavailableException(label + "을(를) 해석할 수 없습니다.");
         }
     }

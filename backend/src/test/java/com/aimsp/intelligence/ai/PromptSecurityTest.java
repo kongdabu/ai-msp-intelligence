@@ -56,6 +56,8 @@ class PromptSecurityTest {
         assertThat(orRoot.path("messages").get(1).path("content").asText()).isEqualTo("<untrusted-data>사용자 입력</untrusted-data>");
         assertThat(orRoot.path("max_tokens").asInt()).isEqualTo(2048);
         assertThat(orRoot.path("response_format").path("type").asText()).isEqualTo("json_object");
+        assertThat(orRoot.path("reasoning").path("effort").asText()).isEqualTo("low");
+        assertThat(orRoot.path("reasoning").path("exclude").asBoolean()).isTrue();
 
         String geminiBody = client.buildRequestBody(
                 client.resolveIntelligenceProvider(), "시스템 규칙입니다.", "<untrusted-data>기사 입력</untrusted-data>");
@@ -93,5 +95,9 @@ class PromptSecurityTest {
         JsonNode parsed = mapper.readTree(extracted);
         assertThat(parsed.path("summary").asText()).isEqualTo("테스트 요약");
         assertThat(parsed.path("relevanceScore").asInt()).isEqualTo(90);
+
+        String wrappedWithProse = "요청하신 분석 결과입니다:\n```json\n{\"recommendedOption\":\"GCP_OSS_HYBRID\"}\n```\n이상입니다.";
+        String extractedProse = GeminiApiClient.normalizeJsonResponse(wrappedWithProse);
+        assertThat(mapper.readTree(extractedProse).path("recommendedOption").asText()).isEqualTo("GCP_OSS_HYBRID");
     }
 }

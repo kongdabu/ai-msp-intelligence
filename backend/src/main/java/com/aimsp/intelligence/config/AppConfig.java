@@ -26,8 +26,11 @@ public class AppConfig {
     @Value("${app.llm.openrouter.model:deepseek/deepseek-v4.1-flash-1214}")
     private String openRouterModel = "deepseek/deepseek-v4.1-flash-1214";
 
-    @Value("${app.llm.openrouter.max-tokens:4096}")
-    private int openRouterMaxTokens = 4096;
+    @Value("${app.llm.openrouter.max-tokens:16384}")
+    private int openRouterMaxTokens = 16384;
+
+    @Value("${app.llm.openrouter.reasoning-effort:low}")
+    private String openRouterReasoningEffort = "low";
 
     @Value("${app.llm.openrouter.rate-limit-ms:2000}")
     private long openRouterRateLimitMs = 2000;
@@ -84,6 +87,7 @@ public class AppConfig {
     public String getOpenRouterKeyCheckUrl()   { return openRouterKeyCheckUrl; }
     public String getOpenRouterModel()         { return openRouterModel; }
     public int    getOpenRouterMaxTokens()     { return openRouterMaxTokens; }
+    public String getOpenRouterReasoningEffort() { return openRouterReasoningEffort; }
     public long   getOpenRouterRateLimitMs()   { return openRouterRateLimitMs; }
     public String getOpenRouterReferer()       { return openRouterReferer; }
     public String getOpenRouterAppTitle()      { return openRouterAppTitle; }

@@ -51,7 +51,8 @@ app:
       api-url: ${OPENROUTER_API_URL:https://openrouter.ai/api/v1/chat/completions}
       key-check-url: ${OPENROUTER_KEY_CHECK_URL:https://openrouter.ai/api/v1/key}
       model: ${OPENROUTER_MODEL:deepseek/deepseek-v4.1-flash-1214}
-      max-tokens: ${OPENROUTER_MAX_TOKENS:4096}
+      max-tokens: ${OPENROUTER_MAX_TOKENS:16384}
+      reasoning-effort: ${OPENROUTER_REASONING_EFFORT:low}
       rate-limit-ms: ${OPENROUTER_RATE_LIMIT_MS:2000}
       referer: ${OPENROUTER_REFERER:https://ai-msp-intelligence.vercel.app}
       app-title: ${OPENROUTER_APP_TITLE:AI MSP Intelligence}
