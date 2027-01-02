@@ -87,7 +87,8 @@ public class ArchitectureAgentOrchestrator {
             ## 7. 단계별 이행 로드맵 (PoC → Pilot → Prod) 및 핵심 리스크 완화 전략
 
             [Mermaid 다이어그램 필수 3종]
-            - 반드시 유효한 Mermaid 문법(flowchart TD 또는 sequenceDiagram)만 사용하고 노드 라벨에 특수문자 괄호()가 있으면 큰따옴표로 감싸라.
+            - 반드시 Mermaid v13 호환 문법(flowchart TD, flowchart LR, sequenceDiagram)만 사용하라.
+            - 노드 라벨(`A["라벨 (설명)"]`)뿐만 아니라 **화살표 엣지 라벨(`A -.->|"라벨 (설명)"| B`, `A -->|"API 호출 (HTTPS)"| B`)과 subgraph 제목에도 괄호 `()`, 대괄호 `[]`, 슬래시 `/` 등 특수문자가 있으면 반드시 큰따옴표(`"..."`)로 감싸라.**
             1) 시스템 논리·컴포넌트 아키텍처 (flowchart TD)
             2) 핵심 Agent/RAG 실행 시퀀스 및 가드레일 흐름 (sequenceDiagram)
             3) 배포·네트워크·망분리 토폴로지 (flowchart LR)

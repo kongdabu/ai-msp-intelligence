@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import mermaid from 'mermaid'
 import { Code, Copy, Check, Eye } from 'lucide-react'
+import { sanitizeMermaidCode } from '../../utils/mermaidSanitizer'
 
 mermaid.initialize({
   startOnLoad: false,
@@ -31,17 +32,32 @@ export default function MermaidDiagram({ code, title }: Props) {
     }
 
     const render = async () => {
+      const renderId = `mmd_${reactId}_${Date.now()}`
       try {
-        const renderId = `mmd_${reactId}_${Date.now()}`
         const result = await mermaid.render(renderId, cleanCode)
         if (active) {
           setSvg(result.svg)
           setError(null)
         }
-      } catch (e) {
+        return
+      } catch (firstErr) {
+        // Mermaid v13 엄격 파서 실패 시(비인용 괄호 등) 자동 문법 보정 후 1회 재렌더링 시도
+        const sanitized = sanitizeMermaidCode(cleanCode)
+        if (sanitized !== cleanCode) {
+          try {
+            const retryResult = await mermaid.render(`${renderId}_fix`, sanitized)
+            if (active) {
+              setSvg(retryResult.svg)
+              setError(null)
+            }
+            return
+          } catch {
+            // 보정본도 실패하면 원본 오류로 폴백
+          }
+        }
         if (active) {
           setSvg('')
-          setError(e instanceof Error ? e.message : 'Mermaid 렌더링에 실패했습니다.')
+          setError(firstErr instanceof Error ? firstErr.message : 'Mermaid 렌더링에 실패했습니다.')
         }
       }
     }
