@@ -6,7 +6,6 @@ spring:
     url: ${DB_URL:jdbc:h2:file:./data/aimspdb;AUTO_SERVER=TRUE}
     username: ${DB_USERNAME:sa}
     password: ${DB_PASSWORD:}
-    driver-class-name: org.h2.Driver
 
   jpa:
     open-in-view: false
@@ -116,7 +115,10 @@ spring:
     driver-class-name: org.postgresql.Driver
     hikari:
       connection-timeout: 30000
-      maximum-pool-size: 5
+      maximum-pool-size: 3
+      minimum-idle: 1
+      idle-timeout: 60000
+      max-lifetime: 600000
 
   flyway:
     enabled: true

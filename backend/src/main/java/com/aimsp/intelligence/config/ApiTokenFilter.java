@@ -10,6 +10,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
@@ -50,7 +51,11 @@ public class ApiTokenFilter extends OncePerRequestFilter {
     @Autowired(required = false)
     private SessionTokenService sessionTokenService;
 
+    // 서블릿 필터 초기화(TomcatStarter) 시점에 JPA EntityManagerFactory가 Flyway보다 먼저 조기 로딩되지 않도록 지연 조회한다.
     @Autowired(required = false)
+    private ObjectProvider<AllowedUserRepository> allowedUserRepositoryProvider;
+
+    // 단위 테스트에서 리플렉션 직접 주입 호환을 유지하기 위한 폴백 필드.
     private AllowedUserRepository allowedUserRepository;
 
     private static final Set<String> PUBLIC_GET_PATHS = Set.of(
@@ -132,12 +137,13 @@ public class ApiTokenFilter extends OncePerRequestFilter {
         }
 
         // 2) 브라우저용 HttpOnly 세션 쿠키 + DB 허가 사용자 활성 여부 확인
-        if (sessionTokenService != null && allowedUserRepository != null) {
+        AllowedUserRepository userRepo = resolveAllowedUserRepository();
+        if (sessionTokenService != null && userRepo != null) {
             Optional<String> cookieToken = sessionTokenService.extractCookieToken(request);
             if (cookieToken.isPresent()) {
                 Optional<SessionTokenService.SessionClaims> claims = sessionTokenService.verifyToken(cookieToken.get());
                 if (claims.isPresent()) {
-                    Optional<AllowedUser> userOpt = allowedUserRepository.findByEmailIgnoreCase(claims.get().email());
+                    Optional<AllowedUser> userOpt = userRepo.findByEmailIgnoreCase(claims.get().email());
                     if (userOpt.isPresent() && userOpt.get().isEnabled()) {
                         AllowedUser user = userOpt.get();
                         return Optional.of(new AuthPrincipal(
@@ -148,6 +154,13 @@ public class ApiTokenFilter extends OncePerRequestFilter {
             }
         }
         return Optional.empty();
+    }
+
+    private AllowedUserRepository resolveAllowedUserRepository() {
+        if (allowedUserRepository != null) {
+            return allowedUserRepository;
+        }
+        return allowedUserRepositoryProvider != null ? allowedUserRepositoryProvider.getIfAvailable() : null;
     }
 
     private boolean isAuthEnabled() {
