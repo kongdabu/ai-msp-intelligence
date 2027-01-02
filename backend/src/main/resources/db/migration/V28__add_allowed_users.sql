@@ -1,0 +1,14 @@
+CREATE TABLE IF NOT EXISTS allowed_users (
+    id BIGSERIAL PRIMARY KEY,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    name VARCHAR(120),
+    role VARCHAR(20) NOT NULL DEFAULT 'MEMBER',
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    picture_url VARCHAR(500),
+    created_by VARCHAR(255),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_login_at TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_allowed_users_email ON allowed_users (email);

@@ -55,7 +55,7 @@ export default function Radar() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
-  const { isAdmin } = useAuthStore()
+  const { authenticated: isAdmin } = useAuthStore()
 
   const selectedLensParam = searchParams.get('lens')
   const selectedLens = overview?.lenses.some((lens) => lens.code === selectedLensParam)

@@ -81,7 +81,7 @@ public class RequestRateLimitFilter extends OncePerRequestFilter {
         if (!"POST".equalsIgnoreCase(request.getMethod())) return 0;
         String uri = request.getRequestURI();
         if (uri == null) return 0;
-        if ("/api/admin/verify-token".equals(uri)) {
+        if ("/api/admin/verify-token".equals(uri) || "/api/auth/google".equals(uri)) {
             return Math.max(1, authVerifyPerMinute);
         }
         if (isManualJobRequest(uri)) {

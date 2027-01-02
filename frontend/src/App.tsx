@@ -17,7 +17,7 @@ import { useAuthStore } from './store/authStore'
 
 export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const { authChecked, tokenRequired, isAdmin, authError, checkAuthStatus } = useAuthStore()
+  const { authChecked, tokenRequired, authenticated, authError, checkAuthStatus } = useAuthStore()
 
   useEffect(() => {
     void checkAuthStatus()
@@ -51,8 +51,8 @@ export default function App() {
     )
   }
 
-  // 운영 토큰이 설정된 환경에서는 비인증 접근 차단
-  if (tokenRequired && !isAdmin) {
+  // 인증이 필요한 환경에서는 비인증 접근 차단
+  if (tokenRequired && !authenticated) {
     return (
       <>
         <AuthGate />

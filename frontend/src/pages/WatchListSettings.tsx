@@ -95,7 +95,7 @@ function PlayerRow({ player, isAdmin, onRequireAuth }: { player: RadarPlayer; is
 
 export default function WatchListSettings() {
   const { data: players, isLoading, isError } = useRadarPlayers()
-  const { isAdmin } = useAuthStore()
+  const { authenticated: isAdmin } = useAuthStore()
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false)
 
   if (isLoading) return <div className="p-6 text-sm text-slate-500">감시 대상을 불러오는 중입니다.</div>

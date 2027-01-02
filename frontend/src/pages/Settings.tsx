@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSystemConfig, useUpdateSystemConfig } from '../hooks/useSystemConfig'
 import { useAuthStore } from '../store/authStore'
 import AdminAuthModal from '../components/common/AdminAuthModal'
+import AllowedUsersPanel from '../components/settings/AllowedUsersPanel'
 import { SystemConfig } from '../types'
 import { Save, CheckCircle, AlertCircle, Lock } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -9,7 +10,7 @@ import { Link } from 'react-router-dom'
 export default function Settings() {
   const { data: config, isLoading } = useSystemConfig()
   const updateConfig = useUpdateSystemConfig()
-  const { isAdmin } = useAuthStore()
+  const { isAdmin, authMode } = useAuthStore()
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false)
 
   const [form, setForm] = useState<SystemConfig>({
@@ -46,10 +47,10 @@ export default function Settings() {
   }
 
   return (
-    <div className="p-4 sm:p-6 max-w-2xl space-y-6">
+    <div className="p-4 sm:p-6 max-w-3xl space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold text-gray-900">시스템 설정</h1>
-        {!isAdmin && (
+        {!isAdmin && authMode === 'API_TOKEN' && (
           <button
             type="button"
             onClick={() => setIsAuthModalOpen(true)}
@@ -67,11 +68,16 @@ export default function Settings() {
           <div>
             <p className="font-bold">현재 조회 전용 모드입니다.</p>
             <p className="mt-0.5 text-amber-800">
-              시스템 파라미터를 변경하려면 우측 상단 또는 위의 '관리자 인증'을 통해 잠금을 해제해 주세요.
+              {authMode === 'GOOGLE_OAUTH'
+                ? '시스템 파라미터 및 허가 사용자 관리는 관리자(ADMIN) 계정만 수정할 수 있습니다.'
+                : "시스템 파라미터를 변경하려면 우측 상단 또는 위의 '관리자 인증'을 통해 잠금을 해제해 주세요."}
             </p>
           </div>
         </div>
       )}
+
+      {/* 허가된 사용자 관리 (Google OAuth Allowlist) */}
+      <AllowedUsersPanel />
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <Link to="/settings/watch-list" className="flex items-center justify-between rounded-lg border border-blue-100 bg-blue-50 p-4 text-sm text-blue-800 hover:bg-blue-100"><span><span className="font-semibold">Radar 감시 대상 관리</span><span className="mt-1 block text-xs text-blue-700">사업자별 수집·분석 대상 여부와 우선순위를 관리합니다.</span></span><span aria-hidden="true">→</span></Link>

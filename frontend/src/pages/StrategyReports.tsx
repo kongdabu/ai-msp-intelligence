@@ -30,7 +30,7 @@ export default function StrategyReports() {
   const { data: reportsData, isLoading, isError, refetch } = useStrategyReports(page, 15)
   const { mutate: generateReport, isPending: isGenerating } = useGenerateStrategyReport()
   const { showToast } = useToastStore()
-  const { isAdmin } = useAuthStore()
+  const { authenticated: isAdmin } = useAuthStore()
 
   const reports = reportsData?.content ?? []
   const selectedReport: StrategyReport | undefined = selectedReportId

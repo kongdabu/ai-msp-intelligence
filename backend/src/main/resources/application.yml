@@ -67,6 +67,13 @@ app:
       manual-jobs-per-minute: ${MANUAL_JOB_RATE_LIMIT_PER_MINUTE:5}
       auth-verify-per-minute: ${AUTH_VERIFY_RATE_LIMIT_PER_MINUTE:10}
       trust-forwarded-for: ${RATE_LIMIT_TRUST_FORWARDED_FOR:false}
+  auth:
+    google-client-id: ${GOOGLE_CLIENT_ID:}
+    session-secret: ${AUTH_SESSION_SECRET:}
+    session-ttl-hours: ${AUTH_SESSION_TTL_HOURS:12}
+    cookie-secure: ${AUTH_COOKIE_SECURE:false}
+    bootstrap-admin-emails: ${AUTH_BOOTSTRAP_ADMIN_EMAILS:}
+    bootstrap-member-emails: ${AUTH_BOOTSTRAP_MEMBER_EMAILS:}
 logging:
   level:
     com.aimsp: INFO
@@ -122,3 +129,7 @@ spring:
   h2:
     console:
       enabled: false
+
+app:
+  auth:
+    cookie-secure: ${AUTH_COOKIE_SECURE:true}

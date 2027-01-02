@@ -17,7 +17,15 @@ services:
       - key: GEMINI_API_KEY
         sync: false   # Render 대시보드에서 직접 입력
       - key: API_SECRET_TOKEN
-        sync: false   # 운영(prod) 프로필 필수 인증 토큰 (Render 대시보드에서 직접 입력)
+        sync: false   # MCP 연동 및 운영(prod) 프로필 필수 인증 토큰
+      - key: GOOGLE_CLIENT_ID
+        sync: false   # Google OAuth 웹 클라이언트 ID
+      - key: AUTH_SESSION_SECRET
+        sync: false   # HttpOnly 세션 쿠키 서명 비밀키 (32자 이상 권장)
+      - key: AUTH_BOOTSTRAP_ADMIN_EMAILS
+        sync: false   # 초기 관리자 Google 이메일 (쉼표 구분)
+      - key: AUTH_BOOTSTRAP_MEMBER_EMAILS
+        sync: false   # 초기 팀원 Google 이메일 (선택, 쉼표 구분)
     healthCheckPath: /actuator/health
 
   - type: web
