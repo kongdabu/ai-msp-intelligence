@@ -10,6 +10,7 @@ import com.aimsp.intelligence.domain.engagement.Engagement;
 import com.aimsp.intelligence.domain.facing.Meeting;
 import com.aimsp.intelligence.domain.facing.Stakeholder;
 import com.aimsp.intelligence.exception.AiApiUnavailableException;
+import com.fasterxml.jackson.core.json.JsonReadFeature;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -75,6 +76,8 @@ public class ArchitectureAgentOrchestrator {
             """ + PromptSanitizer.UNTRUSTED_DATA_DEFENSE_RULE + """
 
             [상세설계서 필수 구성 (detailedDesignMd 마크다운 본문에 7개 챕터 모두 포함)]
+            - 실무 제안·구축에 바로 활용할 수 있는 충분한 상세도(표·컴포넌트 스펙·수치·인터페이스)를 유지하되, 반드시 완전하고 유효한 단일 JSON 객체로 끝까지 닫아 응답하라.
+            - complianceChecklist는 핵심 4~8건, adrs는 핵심 3~5건으로 정리하라.
             ## 1. 설계 개요 및 아키텍처 원칙
             ## 2. 최적 솔루션 조합 선정 근거 (OSS / Global CSP / GCP+OSS 비교 요약)
             ## 3. 컴포넌트별 상세 기술 명세 (모델 서빙, Agent 오케스트레이션, RAG·벡터DB, AI Gateway·Guardrails, 인증/권한, LLMOps·관측성)
@@ -259,13 +262,13 @@ public class ArchitectureAgentOrchestrator {
         progressCallback.accept("CRITIQUING", 75);
         trace.add(traceEntry("3. 아키텍처 크리틱 검증", "요구사항·망분리·보안·스택 정합성·비용 현실성 교차 검증"));
 
-        String draftSnippet = truncate(designNode.path("detailedDesignMd").asText(""), 6000);
+        String draftSnippet = truncate(designNode.path("detailedDesignMd").asText(""), 30000);
         String criticUserPrompt = "[요구사항 및 제약]\n"
                 + PromptSanitizer.wrapUntrustedText("untrusted-engagement-context", fullContext, 20000)
                 + "\n\n[사용자 현황·질문]\n"
                 + PromptSanitizer.wrapUntrustedText("untrusted-user-prompt", maskedUserPrompt, 12000)
-                + "\n\n[생성된 상세설계서 요약 및 본문 일부]\n"
-                + PromptSanitizer.wrapUntrustedText("untrusted-draft-design", draftSnippet, 6500);
+                + "\n\n[생성된 상세설계서 본문]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-draft-design", draftSnippet, 32000);
         String criticRaw = callGeminiOrThrow(
                 STEP3_CRITIC_SYSTEM,
                 criticUserPrompt,
@@ -278,13 +281,18 @@ public class ArchitectureAgentOrchestrator {
 
         trace.add(traceEntry("크리틱 검증 결과", "점수: " + criticScore + "/100, 자동 보완 필요: " + needsRefinement));
 
-        // ── Step 3-b: 보완 루프 (최대 1회 자동 개선) ──
+        // ── Step 3-b: 보완 루프 (최대 1회 자동 개선, 실패 시 Step 2 초안 안전 폴백) ──
         if (needsRefinement && !refinementInstructions.isBlank()) {
             progressCallback.accept("REFINING", 88);
             trace.add(traceEntry("3-b. 크리틱 피드백 기반 자동 보완 루프", maskCtx.unmask(refinementInstructions)));
             String combinedFeedback = maskedUserPrompt + "\n\n[크리틱 심의 보완 지시사항 — 반드시 반영]\n" + refinementInstructions;
-            designNode = runDetailedDesignAuthor(fullContext, optionSummaryForStep2, combinedFeedback);
-            trace.add(traceEntry("보완 완료", "크리틱 지적사항을 반영하여 상세설계서 최종본 확정"));
+            try {
+                designNode = runDetailedDesignAuthor(fullContext, optionSummaryForStep2, combinedFeedback);
+                trace.add(traceEntry("보완 완료", "크리틱 지적사항을 반영하여 상세설계서 최종본 확정"));
+            } catch (Exception refineError) {
+                log.warn("Step 3-b 자동 보완 실패 — 이미 완성된 Step 2 상세설계서 초안으로 폴백합니다: {}", refineError.getMessage());
+                trace.add(traceEntry("보완 폴백", "자동 보완 중 오류 발생으로 2단계 상세설계서 초안을 보존하여 확정했습니다."));
+            }
         }
 
         progressCallback.accept("SAVING", 95);
@@ -402,7 +410,18 @@ public class ArchitectureAgentOrchestrator {
                 step2UserPrompt,
                 "상세설계서 집필"
         );
-        return parseJsonOrThrow(raw, "상세설계서 JSON");
+        try {
+            return parseJsonOrThrow(raw, "상세설계서 JSON");
+        } catch (AiApiUnavailableException firstError) {
+            // 장문 JSON이 토큰 한도 등으로 중도 절단된 경우 압축 지시로 1회 자동 재시도한다.
+            log.warn("상세설계서 JSON 파싱 1차 실패 — 간결 압축 모드로 1회 자동 재시도합니다.");
+            String compactPrompt = step2UserPrompt
+                    + "\n\n[중요 재시도 지시]\n"
+                    + "직전 응답이 JSON 끝부분에서 절단되었습니다. 모든 필수 챕터(1~7)와 Mermaid 3종, finops, complianceChecklist(4건), adrs(3건)를 유지하되 "
+                    + "detailedDesignMd를 5,000자 이내의 핵심 표·불릿 위주로 압축하여 반드시 완전하고 유효한 단일 JSON 객체로 닫아 응답하세요.";
+            String retryRaw = callGeminiOrThrow(STEP2_DESIGN_SYSTEM, compactPrompt, "상세설계서 집필(압축 재시도)");
+            return parseJsonOrThrow(retryRaw, "상세설계서 JSON(재시도)");
+        }
     }
 
     private String callGeminiOrThrow(String systemInstruction, String userPrompt, String stepLabel) {
@@ -416,11 +435,25 @@ public class ArchitectureAgentOrchestrator {
     private JsonNode parseJsonOrThrow(String raw, String label) {
         try {
             return objectMapper.readTree(raw);
-        } catch (Exception e) {
+        } catch (Exception strictError) {
+            // 장문 마크다운 내 미이스케이프 제어문자·백슬래시·트레일링 콤마 등 경미한 JSON 오류는 관대한 파서로 1차 복구한다.
+            try {
+                JsonNode recovered = objectMapper.reader()
+                        .with(JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS)
+                        .with(JsonReadFeature.ALLOW_BACKSLASH_ESCAPING_ANY_CHARACTER)
+                        .with(JsonReadFeature.ALLOW_TRAILING_COMMA)
+                        .readTree(raw);
+                if (recovered != null && (recovered.isObject() || recovered.isArray())) {
+                    log.info("{} 표준 파싱 실패 후 관대한 파서로 복구 완료 (len={})", label, raw != null ? raw.length() : 0);
+                    return recovered;
+                }
+            } catch (Exception ignored) {
+                // 관대한 파서도 실패하면 원본 오류 로그 출력 후 예외 전달
+            }
             int len = raw != null ? raw.length() : 0;
             String head = raw != null ? raw.substring(0, Math.min(200, len)).replaceAll("\\s+", " ") : "(null)";
             String tail = raw != null && len > 200 ? raw.substring(len - 200).replaceAll("\\s+", " ") : "";
-            log.error("{} 파싱 실패 (len={}): {} | head=[{}] | tail=[{}]", label, len, e.getMessage(), head, tail);
+            log.error("{} 파싱 실패 (len={}): {} | head=[{}] | tail=[{}]", label, len, strictError.getMessage(), head, tail);
             throw new AiApiUnavailableException(label + "을(를) 해석할 수 없습니다.");
         }
     }

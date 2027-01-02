@@ -152,4 +152,96 @@ class ArchitectureAgentOrchestratorTest {
         assertThat(qaResult.answer()).contains("한빛은행");
         assertThat(qaResult.impactSummary()).contains("WAF");
     }
+
+    @Test
+    void 상세설계서_JSON이_절단되면_압축_재시도_1회로_자동_복구한다() {
+        Engagement eng = new Engagement();
+        eng.setId(9L);
+        eng.setClientName("미래금융");
+        eng.setIndustry("FINANCE");
+        eng.setTitle("AI 상담 플랫폼");
+        eng.setAnonymizeForAi(false);
+
+        String step1Json = """
+                {
+                  "recommendedOption": "GCP_OSS_HYBRID",
+                  "recommendedTitle": "GCP+OSS 하이브리드",
+                  "changeSummary": "초기 설계",
+                  "executiveSummary": "요약",
+                  "optionMatrix": [{"optionCode": "GCP_OSS_HYBRID", "fitScore": 90, "recommended": true}]
+                }
+                """;
+        String truncatedStep2Json = "{\"detailedDesignMd\":\"## 1. 개요\\n장문 본문...\",\"adrs\":[{\"title\":\"미완성";
+        String recoveredStep2Json = """
+                {
+                  "detailedDesignMd": "## 1. 개요\\n압축 복구된 완전한 상세설계서",
+                  "mermaidDiagrams": [{"title": "구성도", "type": "COMPONENT", "code": "flowchart TD\\n A-->B"}],
+                  "finops": {"totalEstimatedMonthly": "월 900만원"},
+                  "complianceChecklist": [{"category": "보안", "item": "PII 마스킹", "status": "PASS", "designEvidence": "Gateway"}],
+                  "adrs": [{"title": "하이브리드 채택", "context": "배경", "optionsConsidered": "대안", "decision": "채택", "consequences": "효과"}]
+                }
+                """;
+        String step3PassJson = """
+                {
+                  "overallScore": 88,
+                  "needsRefinement": false,
+                  "strengths": ["완결성 확보"],
+                  "issues": [],
+                  "refinementInstructions": ""
+                }
+                """;
+
+        when(geminiApiClient.callForFde(anyString(), anyString()))
+                .thenReturn(step1Json, truncatedStep2Json, recoveredStep2Json, step3PassJson);
+
+        ArchitectureAgentOrchestrator.AgentDesignResult result = orchestrator.runAgenticDesign(
+                eng, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                null, "AUTO", "초기 설계 요청", (s, p) -> {}
+        );
+
+        assertThat(result.detailedDesignMd()).contains("압축 복구된 완전한 상세설계서");
+        verify(geminiApiClient, times(4)).callForFde(anyString(), anyString());
+    }
+
+    @Test
+    void 관대한_JSON_복구와_Step3b_보완_실패_시_Step2_초안_안전_폴백이_동작한다() {
+        Engagement eng = new Engagement();
+        eng.setId(11L);
+        eng.setClientName("대한은행");
+        eng.setIndustry("FINANCE");
+        eng.setTitle("AI 심사 자동화");
+        eng.setAnonymizeForAi(false);
+
+        String step1Json = """
+                {
+                  "recommendedOption": "OSS_OPTIMAL",
+                  "recommendedTitle": "OSS 최적 조합",
+                  "changeSummary": "초기 설계",
+                  "executiveSummary": "요약",
+                  "optionMatrix": [{"optionCode": "OSS_OPTIMAL", "fitScore": 91, "recommended": true,}]
+                }
+                """;
+        // 문자열 내 생 줄바꿈(제어문자) 및 trailing comma가 섞인 응답 → 관대한 파서로 추가 토큰 소모 없이 1차 복구
+        String lenientStep2Json = "{\"detailedDesignMd\":\"## 1. 개요\nStep2 초안 상세설계서\",\"mermaidDiagrams\":[],\"finops\":{},\"complianceChecklist\":[],\"adrs\":[],}";
+        String step3NeedsRefine = """
+                {
+                  "overallScore": 75,
+                  "needsRefinement": true,
+                  "strengths": ["구조 명확"],
+                  "issues": ["세부 보완 필요"],
+                  "refinementInstructions": "감사로그 보완"
+                }
+                """;
+
+        when(geminiApiClient.callForFde(anyString(), anyString()))
+                .thenReturn(step1Json, lenientStep2Json, step3NeedsRefine, "broken-refine-1", "broken-refine-2");
+
+        ArchitectureAgentOrchestrator.AgentDesignResult result = orchestrator.runAgenticDesign(
+                eng, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                null, "AUTO", "망분리 설계", (s, p) -> {}
+        );
+
+        assertThat(result.detailedDesignMd()).contains("Step2 초안 상세설계서");
+        assertThat(result.agentTraceJson()).contains("보완 폴백");
+    }
 }

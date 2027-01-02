@@ -26,8 +26,8 @@ public class AppConfig {
     @Value("${app.llm.openrouter.model:deepseek/deepseek-v4.1-flash-1214}")
     private String openRouterModel = "deepseek/deepseek-v4.1-flash-1214";
 
-    @Value("${app.llm.openrouter.max-tokens:16384}")
-    private int openRouterMaxTokens = 16384;
+    @Value("${app.llm.openrouter.max-tokens:65536}")
+    private int openRouterMaxTokens = 65536;
 
     @Value("${app.llm.openrouter.reasoning-effort:low}")
     private String openRouterReasoningEffort = "low";
