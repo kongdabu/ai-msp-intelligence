@@ -430,6 +430,7 @@ export interface GenerateRevisionPayload {
   title?: string | null
   userPrompt?: string | null
   sourceQaLogId?: number | null
+  sourceQaLogIds?: number[] | null
 }
 
 export interface RevisionCompareResult {

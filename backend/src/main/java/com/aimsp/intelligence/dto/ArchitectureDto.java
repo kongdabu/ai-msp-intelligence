@@ -20,9 +20,22 @@ public class ArchitectureDto {
             @Size(max = 60) String triggerType,       // INITIAL | CONTEXT_UPDATE | QUESTION | REFINEMENT | BRANCH
             @Size(max = 60) String focusOption,       // AUTO | OSS_OPTIMAL | AWS_NATIVE | AZURE_NATIVE | GCP_NATIVE | GCP_OSS_HYBRID
             @Size(max = 300) String title,
-            @Size(max = 5000) String userPrompt,      // 현황 변경, 제약 조건, 고객 질문 원문
-            Long sourceQaLogId                        // Q&A에서 버전 승격 시 연결 ID
-    ) {}
+            @Size(max = 12000) String userPrompt,     // 현황 변경, 제약 조건, 합의된 Q&A 수정 지시서 원문
+            Long sourceQaLogId,                       // 단건 Q&A 승격 호환용 ID
+            @Size(max = 30) List<Long> sourceQaLogIds // 복수 Q&A 수정 합의 일괄 적용용 ID 목록
+    ) {
+        /** 기존 6-인자 호출(테스트·하위 호환)용 보조 생성자. */
+        public GenerateRevisionRequest(
+                Long parentRevisionId,
+                String triggerType,
+                String focusOption,
+                String title,
+                String userPrompt,
+                Long sourceQaLogId
+        ) {
+            this(parentRevisionId, triggerType, focusOption, title, userPrompt, sourceQaLogId, null);
+        }
+    }
 
     public record UpdateRevisionStatusRequest(
             @NotBlank(message = "상태값은 필수입니다.") @Size(max = 60) String status,
@@ -30,8 +43,14 @@ public class ArchitectureDto {
     ) {}
 
     public record QaRequest(
-            @NotBlank(message = "질문 또는 현황 내용을 입력해 주세요.") @Size(max = 5000) String question
-    ) {}
+            @NotBlank(message = "질문 또는 현황 내용을 입력해 주세요.") @Size(max = 5000) String question,
+            @Size(max = 150) String targetContext
+    ) {
+        /** 기존 1-인자 호출 호환용 보조 생성자. */
+        public QaRequest(String question) {
+            this(question, null);
+        }
+    }
 
     public record AdrRequest(
             Long revisionId,

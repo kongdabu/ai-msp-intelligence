@@ -11,15 +11,14 @@ import {
   FileText,
   Network,
   Layers,
-  CheckCircle2,
   AlertTriangle,
   StopCircle,
   BookmarkPlus,
-  Send,
   Plus,
   Trash2,
-  ArrowUpRight,
   Download,
+  PanelRightOpen,
+  PanelRightClose,
 } from 'lucide-react'
 import {
   useAdrs,
@@ -44,8 +43,10 @@ import {
   ArchStackOption,
   ArchTriggerType,
   ArchitectureRevision,
+  GenerateRevisionPayload,
 } from '../../types/fde'
 import MermaidDiagram from '../common/MermaidDiagram'
+import ArchitectureQaPanel from './ArchitectureQaPanel'
 import { exportEngagementReport } from '../../utils/reportExport'
 import { useToastStore } from '../../store/toastStore'
 
@@ -92,9 +93,11 @@ export default function ArchitectureTab({ engagementId }: Props) {
     compareMode ? compareTargetId : null
   )
 
-  // Q&A 입력
+  // Q&A 사이드 패널 & 검토 대상 컨텍스트
   const { data: qaLogs = [] } = useArchitectureQaLogs(engagementId, selectedRevision?.id ?? null)
-  const [qaInput, setQaInput] = useState('')
+  const [showQaSidePanel, setShowQaSidePanel] = useState(false)
+  const [qaTargetContext, setQaTargetContext] = useState('상세설계서 (HLD+LLD)')
+  const pendingQaCount = qaLogs.filter((qa) => !qa.promotedToRevisionId).length
 
   // ADR 수동 추가
   const [showAdrForm, setShowAdrForm] = useState(false)
@@ -155,23 +158,39 @@ export default function ArchitectureTab({ engagementId }: Props) {
     setUserPrompt(`[v${rev.versionNo} 기준 분기] `)
   }
 
-  const handleAskQa = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!selectedRevision || !qaInput.trim()) return
-    await askQuestion.mutateAsync({ revisionId: selectedRevision.id, question: qaInput.trim() })
-    setQaInput('')
+  const handleAskQa = async (question: string, targetContext: string) => {
+    if (!selectedRevision || !question.trim()) return
+    return askQuestion.mutateAsync({
+      revisionId: selectedRevision.id,
+      question: question.trim(),
+      targetContext,
+    })
   }
 
-  const handlePromoteQaToRevision = async (qaId: number, question: string, impact: string | null) => {
-    if (!selectedRevision) return
-    await startDesign.mutateAsync({
-      parentRevisionId: selectedRevision.id,
-      triggerType: 'QUESTION',
-      focusOption: 'AUTO',
-      title: null,
-      userPrompt: `[v${selectedRevision.versionNo} Q&A 반영]\n질문/현황: ${question}\n아키텍처 영향: ${impact ?? ''}`,
-      sourceQaLogId: qaId,
-    })
+  const handleApplyQaDesign = async (payload: GenerateRevisionPayload) => {
+    await startDesign.mutateAsync(payload)
+  }
+
+  const openQaForTarget = (target: string) => {
+    setQaTargetContext(target)
+    if (detailTab === 'qa') {
+      return
+    }
+    setShowQaSidePanel(true)
+  }
+
+  const handleSelectDetailTab = (tab: 'options' | 'design' | 'diagrams' | 'qa' | 'governance') => {
+    setDetailTab(tab)
+    if (tab === 'design') {
+      setQaTargetContext('상세설계서 (HLD+LLD)')
+    } else if (tab === 'diagrams' && selectedRevision?.mermaidDiagrams[0]) {
+      const first = selectedRevision.mermaidDiagrams[0]
+      setQaTargetContext(`다이어그램 #1: ${first.title || '다이어그램 1'}`)
+    } else if (tab === 'options') {
+      setQaTargetContext('멀티 옵션 비교 & FinOps')
+    } else if (tab === 'governance') {
+      setQaTargetContext('보안 · 컴플라이언스 · ADR')
+    }
   }
 
   const handleAddAdr = async (e: React.FormEvent) => {
@@ -605,33 +624,58 @@ export default function ArchitectureTab({ engagementId }: Props) {
                 </div>
               )}
 
-              {/* 상세 뷰 서브탭 */}
-              <div className="flex flex-wrap gap-1.5 pt-2 border-t border-gray-100">
-                {(
-                  [
-                    { id: 'options', label: '옵션 비교 & FinOps', icon: Layers },
-                    { id: 'design', label: '상세설계서 (HLD+LLD)', icon: FileText },
-                    { id: 'diagrams', label: `다이어그램 (${selectedRevision.mermaidDiagrams.length})`, icon: Network },
-                    { id: 'qa', label: `현황·질문 Q&A (${qaLogs.length})`, icon: MessageSquare },
-                    { id: 'governance', label: '크리틱 · ADR · 보안점검', icon: ShieldCheck },
-                  ] as const
-                ).map(({ id, label, icon: Icon }) => (
+              {/* 상세 뷰 서브탭 + 수정 질의응답 사이드 패널 토글 */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100">
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: 'options', label: '옵션 비교 & FinOps', icon: Layers },
+                      { id: 'design', label: '상세설계서 (HLD+LLD)', icon: FileText },
+                      { id: 'diagrams', label: `다이어그램 (${selectedRevision.mermaidDiagrams.length})`, icon: Network },
+                      { id: 'qa', label: `수정 질의응답 (${qaLogs.length})`, icon: MessageSquare },
+                      { id: 'governance', label: '크리틱 · ADR · 보안점검', icon: ShieldCheck },
+                    ] as const
+                  ).map(({ id, label, icon: Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => handleSelectDetailTab(id)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                        detailTab === id
+                          ? 'bg-violet-600 text-white'
+                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                      }`}
+                    >
+                      <Icon size={13} />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {detailTab !== 'qa' && (
                   <button
-                    key={id}
                     type="button"
-                    onClick={() => setDetailTab(id)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
-                      detailTab === id
-                        ? 'bg-violet-600 text-white'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    onClick={() => setShowQaSidePanel((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                      showQaSidePanel
+                        ? 'border-violet-300 bg-violet-50 text-violet-800'
+                        : 'border-gray-200 bg-white text-gray-700 hover:bg-violet-50 hover:border-violet-200 hover:text-violet-800'
                     }`}
                   >
-                    <Icon size={13} />
-                    {label}
+                    {showQaSidePanel ? <PanelRightClose size={14} /> : <PanelRightOpen size={14} />}
+                    <span>{showQaSidePanel ? '수정 Q&A 패널 닫기' : '보면서 수정 질의응답'}</span>
+                    {pendingQaCount > 0 && (
+                      <span className="rounded-full bg-violet-600 text-white px-1.5 py-0.5 text-[10px] leading-none">
+                        {pendingQaCount}
+                      </span>
+                    )}
                   </button>
-                ))}
+                )}
               </div>
             </div>
+
+            <div className={showQaSidePanel && detailTab !== 'qa' ? 'grid grid-cols-1 xl:grid-cols-12 gap-4 items-start' : 'space-y-4'}>
+              <div className={showQaSidePanel && detailTab !== 'qa' ? 'xl:col-span-7 space-y-4 min-w-0' : 'space-y-4'}>
 
             {/* 서브탭 1: 멀티 옵션 비교 매트릭스 & FinOps */}
             {detailTab === 'options' && (
@@ -736,7 +780,19 @@ export default function ArchitectureTab({ engagementId }: Props) {
 
             {/* 서브탭 2: 상세설계서 (HLD+LLD) */}
             {detailTab === 'design' && (
-              <div className="bg-white rounded-2xl border border-gray-200 p-6">
+              <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100">
+                  <span className="text-xs font-bold text-gray-700">
+                    v{selectedRevision.versionNo} HLD + LLD 상세설계서 전문
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openQaForTarget('상세설계서 (HLD+LLD)')}
+                    className="inline-flex items-center gap-1 rounded-lg bg-violet-50 border border-violet-200 px-2.5 py-1 text-[11px] font-bold text-violet-800 hover:bg-violet-100 cursor-pointer"
+                  >
+                    <MessageSquare size={12} /> 설계서 수정 질의응답 열기
+                  </button>
+                </div>
                 <div className="prose prose-sm max-w-none whitespace-pre-wrap text-gray-800 leading-relaxed font-sans text-[13px]">
                   {selectedRevision.detailedDesignMd || '상세설계서 본문이 비어 있습니다.'}
                 </div>
@@ -751,82 +807,42 @@ export default function ArchitectureTab({ engagementId }: Props) {
                     생성된 다이어그램이 없습니다.
                   </div>
                 ) : (
-                  selectedRevision.mermaidDiagrams.map((d, i) => (
-                    <MermaidDiagram key={i} title={d.title || `다이어그램 ${i + 1}`} code={d.code || ''} />
-                  ))
+                  selectedRevision.mermaidDiagrams.map((d, i) => {
+                    const diagramLabel = `다이어그램 #${i + 1}: ${d.title || `다이어그램 ${i + 1}`}`
+                    return (
+                      <div key={i} className="space-y-1.5">
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => openQaForTarget(diagramLabel)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-violet-50 border border-violet-200 px-2.5 py-1 text-[11px] font-bold text-violet-800 hover:bg-violet-100 cursor-pointer"
+                          >
+                            <MessageSquare size={12} /> 이 다이어그램 수정 질문
+                          </button>
+                        </div>
+                        <MermaidDiagram title={d.title || `다이어그램 ${i + 1}`} code={d.code || ''} />
+                      </div>
+                    )
+                  })
                 )}
               </div>
             )}
 
-            {/* 서브탭 4: 버전 대상 현황·질문 Q&A 이력 & 다음 버전 승격 */}
+            {/* 서브탭 4: 수정 질의응답 및 적용 요청 (전체 폭 인라인 뷰) */}
             {detailTab === 'qa' && (
-              <div className="space-y-4">
-                <form onSubmit={handleAskQa} className="bg-white rounded-2xl border border-gray-200 p-4 space-y-2.5">
-                  <div className="text-xs font-bold text-gray-800">
-                    v{selectedRevision.versionNo} 기준 추가 현황 · 질문 남기기 (이력에 영구 보존)
-                  </div>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      required
-                      value={qaInput}
-                      onChange={(e) => setQaInput(e.target.value)}
-                      placeholder="예: 동시 접속자가 300명에서 1,500명으로 늘면 vLLM GPU 사이징과 월 비용이 어떻게 바뀌나요?"
-                      className="flex-1 rounded-xl border border-gray-300 px-3 py-2 text-xs"
-                    />
-                    <button
-                      type="submit"
-                      disabled={askQuestion.isPending}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-50"
-                    >
-                      <Send size={13} />
-                      {askQuestion.isPending ? '응답 생성 중...' : '질문하기'}
-                    </button>
-                  </div>
-                </form>
-
-                {qaLogs.length === 0 ? (
-                  <div className="bg-white rounded-2xl border border-dashed border-gray-300 p-8 text-center text-xs text-gray-500">
-                    이 버전에 기록된 Q&A 이력이 없습니다. 고객 미팅 중 나온 아키텍처 질문이나 조건 변경을 기록해 두고, 필요 시 다음 버전(v{revisions.length + 1})으로 승격하세요.
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {qaLogs.map((qa) => (
-                      <div key={qa.id} className="bg-white rounded-2xl border border-gray-200 p-4 space-y-2.5 text-xs">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="font-bold text-gray-900">Q. {qa.question}</div>
-                          <span className="text-[10px] text-gray-400 shrink-0">
-                            {new Date(qa.createdAt).toLocaleString('ko-KR')}
-                          </span>
-                        </div>
-                        <div className="rounded-xl bg-gray-50 p-3 text-gray-800 whitespace-pre-line leading-relaxed">
-                          {qa.answer}
-                        </div>
-                        {qa.impactSummary && (
-                          <div className="rounded-xl bg-indigo-50/70 border border-indigo-100 p-2.5 text-indigo-900">
-                            <strong>아키텍처 영향 요약:</strong> {qa.impactSummary}
-                          </div>
-                        )}
-                        <div className="flex items-center justify-end">
-                          {qa.promotedToRevisionId ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
-                              <CheckCircle2 size={13} /> v{versionNoMap.get(qa.promotedToRevisionId) ?? '?'} 버전에 반영됨
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={isRunning}
-                              onClick={() => void handlePromoteQaToRevision(qa.id, qa.question, qa.impactSummary)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-violet-100 text-violet-800 px-3 py-1.5 text-[11px] font-bold hover:bg-violet-200 disabled:opacity-50"
-                            >
-                              <ArrowUpRight size={13} /> 이 Q&A를 반영해 다음 버전(v{revisions.length + 1}) 생성
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <ArchitectureQaPanel
+                revision={selectedRevision}
+                nextVersionNo={revisions.length + 1}
+                qaLogs={qaLogs}
+                versionNoMap={versionNoMap}
+                targetContext={qaTargetContext}
+                onTargetContextChange={setQaTargetContext}
+                isAsking={askQuestion.isPending}
+                isDesignRunning={isRunning}
+                mode="inline"
+                onAsk={handleAskQa}
+                onApplyDesign={handleApplyQaDesign}
+              />
             )}
 
             {/* 서브탭 5: 크리틱 검증 · 금융/공공 보안점검표 · ADR */}
@@ -971,6 +987,28 @@ export default function ArchitectureTab({ engagementId }: Props) {
                 </div>
               </div>
             )}
+              </div>
+
+              {/* 설계서·다이어그램 옆에서 바로 수정 논의 후 적용 요청하는 사이드 Q&A 패널 */}
+              {showQaSidePanel && detailTab !== 'qa' && (
+                <div className="xl:col-span-5 min-w-0">
+                  <ArchitectureQaPanel
+                    revision={selectedRevision}
+                    nextVersionNo={revisions.length + 1}
+                    qaLogs={qaLogs}
+                    versionNoMap={versionNoMap}
+                    targetContext={qaTargetContext}
+                    onTargetContextChange={setQaTargetContext}
+                    isAsking={askQuestion.isPending}
+                    isDesignRunning={isRunning}
+                    mode="side"
+                    onClose={() => setShowQaSidePanel(false)}
+                    onAsk={handleAskQa}
+                    onApplyDesign={handleApplyQaDesign}
+                  />
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

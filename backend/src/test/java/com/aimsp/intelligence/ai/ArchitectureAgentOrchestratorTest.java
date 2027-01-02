@@ -1,5 +1,7 @@
 package com.aimsp.intelligence.ai;
 
+import com.aimsp.intelligence.domain.architecture.ArchitectureQaLog;
+import com.aimsp.intelligence.domain.architecture.ArchitectureRevision;
 import com.aimsp.intelligence.domain.engagement.Engagement;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -106,5 +108,48 @@ class ArchitectureAgentOrchestratorTest {
         assertThat(result.recommendedOption()).isEqualTo("GCP_OSS_HYBRID");
         assertThat(result.detailedDesignMd()).contains("한빛은행").contains("PII 마스킹 파이프라인");
         assertThat(result.adrs()).hasSize(1);
+    }
+
+    @Test
+    void 수정_질의응답은_Mermaid_다이어그램과_이전_대화_이력을_함께_전달하고_실명을_가명처리한다() {
+        Engagement eng = new Engagement();
+        eng.setId(7L);
+        eng.setClientName("한빛은행");
+        eng.setClientAlias("금융사-X");
+        eng.setIndustry("FINANCE");
+        eng.setTitle("기업여신 Agentic AI");
+        eng.setAnonymizeForAi(true);
+
+        ArchitectureRevision rev = new ArchitectureRevision();
+        rev.setId(10L);
+        rev.setVersionNo(1);
+        rev.setTitle("v1.0 초기 아키텍처");
+        rev.setRecommendedOption("GCP_OSS_HYBRID");
+        rev.setExecutiveSummary("금융사-X 하이브리드 구성");
+        rev.setDetailedDesignMd("## 1. 설계 개요\nAI Gateway 기반 RAG 구성");
+        rev.setMermaidDiagramsJson("[{\"title\":\"시스템 구성도\",\"code\":\"flowchart TD\\n User-->Gateway-->Agent\"}]");
+
+        ArchitectureQaLog prevQa = new ArchitectureQaLog();
+        prevQa.setQuestion("[다이어그램 #1: 시스템 구성도] Gateway 앞단에 WAF를 두면 어떨까요?");
+        prevQa.setAnswer("금융 망분리 기준상 WAF + API Gateway 이중 방어를 권장합니다.");
+        prevQa.setImpactSummary("시스템 구성도에 WAF 노드 추가 및 월 150만원 반영");
+
+        when(geminiApiClient.callForFde(anyString(), anyString()))
+                .thenReturn("{\"answer\":\"금융사-X 시퀀스 다이어그램에 WAF와 감사로그 흐름을 추가하겠습니다.\",\"impactSummary\":\"시스템 구성도·시퀀스 다이어그램에 WAF 노드 및 WORM 감사로그 반영\"}");
+
+        ArchitectureAgentOrchestrator.QaResult qaResult = orchestrator.answerRevisionQuestion(
+                eng, List.of(), rev, List.of(prevQa), "다이어그램 #1: 시스템 구성도",
+                "한빛은행 기준에 맞춰 방금 합의한 WAF 뒤에 감사로그도 연결해 주세요."
+        );
+
+        verify(geminiApiClient).callForFde(
+                argThat(sys -> sys.contains("Mermaid 다이어그램 코드") && sys.contains("적용 요청")),
+                argThat(user -> !user.contains("한빛은행")
+                        && user.contains("User-->Gateway-->Agent")
+                        && user.contains("WAF + API Gateway 이중 방어")
+                        && user.contains("검토 대상 영역: 다이어그램 #1: 시스템 구성도"))
+        );
+        assertThat(qaResult.answer()).contains("한빛은행");
+        assertThat(qaResult.impactSummary()).contains("WAF");
     }
 }

@@ -135,16 +135,24 @@ export function useAskArchitectureQuestion(engagementId: number) {
   const qc = useQueryClient()
   const showToast = useToastStore((s) => s.showToast)
   return useMutation({
-    mutationFn: async ({ revisionId, question }: { revisionId: number; question: string }) => {
+    mutationFn: async ({
+      revisionId,
+      question,
+      targetContext,
+    }: {
+      revisionId: number
+      question: string
+      targetContext?: string | null
+    }) => {
       const { data } = await axios.post<ArchitectureQaLog>(
         `/api/engagements/${engagementId}/architecture/revisions/${revisionId}/qa`,
-        { question }
+        { question, targetContext: targetContext || undefined }
       )
       return data
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['fde-arch-qa', engagementId] })
-      showToast('아키텍처 질의응답이 이력에 기록되었습니다.', 'success')
+      showToast('수정 질의응답이 기록되었습니다. 반영할 항목을 선택해 [적용 요청]을 진행하세요.', 'success')
     },
     onError: (err) => showToast(extractError(err, '질의응답 처리 실패'), 'error'),
   })

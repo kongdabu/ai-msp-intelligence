@@ -20,10 +20,10 @@ public class ArchitectureController {
     @PostMapping("/api/engagements/{engagementId}/architecture/generate")
     public ResponseEntity<ArchitectureDto.DesignJobStatus> startAgenticDesign(
             @PathVariable Long engagementId,
-            @RequestBody(required = false) ArchitectureDto.GenerateRevisionRequest request) {
+            @Valid @RequestBody(required = false) ArchitectureDto.GenerateRevisionRequest request) {
         ArchitectureDto.GenerateRevisionRequest safeReq = request != null
                 ? request
-                : new ArchitectureDto.GenerateRevisionRequest(null, "INITIAL", "AUTO", null, null, null);
+                : new ArchitectureDto.GenerateRevisionRequest(null, "INITIAL", "AUTO", null, null, null, null);
         return ResponseEntity.ok(designJobService.start(engagementId, safeReq));
     }
 

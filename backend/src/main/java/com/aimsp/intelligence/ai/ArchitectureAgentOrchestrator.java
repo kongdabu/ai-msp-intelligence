@@ -4,6 +4,7 @@ import com.aimsp.intelligence.domain.analysis.BusinessProcess;
 import com.aimsp.intelligence.domain.analysis.Requirement;
 import com.aimsp.intelligence.domain.analysis.UseCase;
 import com.aimsp.intelligence.domain.architecture.ArchitecturePattern;
+import com.aimsp.intelligence.domain.architecture.ArchitectureQaLog;
 import com.aimsp.intelligence.domain.architecture.ArchitectureRevision;
 import com.aimsp.intelligence.domain.engagement.Engagement;
 import com.aimsp.intelligence.domain.facing.Meeting;
@@ -145,14 +146,17 @@ public class ArchitectureAgentOrchestrator {
 
     private static final String QA_SYSTEM_INSTRUCTION = """
             너는 이 고객 과제의 담당 수석 FDE 아키텍트다.
-            제공된 현재 아키텍처 버전의 설계 내용과 고객 과제 컨텍스트를 바탕으로,
-            FDE가 입력한 [고객 현황 변경 또는 아키텍처 질문]에 대해 명확하고 실무적인 답변을 제시해줘.
+            제공된 현재 아키텍처 버전의 [상세설계서(HLD+LLD)], [Mermaid 다이어그램 코드], [이전 수정 질의응답 이력]과 고객 과제 컨텍스트를 바탕으로,
+            FDE가 설계서나 다이어그램을 보고 제기한 [수정 검토 질문 또는 변경 요청]에 대해 명확하고 실무적인 답변과 구체적 수정 제안을 제시해줘.
+            지금은 실제 설계서 전체를 재작성하는 단계가 아니라, 사용자가 '적용 요청'을 누르기 전 수정 방향을 검증·합의하는 질의응답 단계다.
+            - 다이어그램 수정 관련 질문이라면 제공된 Mermaid 코드의 실제 노드·컴포넌트·흐름을 구체적으로 언급하며 변경 방안을 설명해줘.
+            - 이전 Q&A 대화 이력이 있다면 앞선 합의 내용의 맥락을 이어서 일관되게 답변해줘.
             """ + PromptSanitizer.UNTRUSTED_DATA_DEFENSE_RULE + """
 
             [출력 형식 - JSON only]
             {
-              "answer": "실무적으로 바로 고객에게 설명하거나 설계에 반영할 수 있는 상세 답변 (마크다운 가능, 한국어)",
-              "impactSummary": "이 질문/현황을 다음 아키텍처 버전(vN+1)에 반영할 때 바뀌어야 할 핵심 컴포넌트·비용·보안 영향 요약 (2~3문장)"
+              "answer": "실무적으로 바로 검토하고 합의할 수 있는 상세 답변 및 구체적 수정안 (마크다운 가능, 한국어)",
+              "impactSummary": "사용자가 '적용 요청' 시 다음 버전(vN+1)의 상세설계서·Mermaid 다이어그램·비용·보안에 반영해야 할 핵심 수정 지시사항 요약 (2~4문장)"
             }
             """;
 
@@ -214,10 +218,10 @@ public class ArchitectureAgentOrchestrator {
         String step1UserPrompt = "[과제 컨텍스트]\n"
                 + PromptSanitizer.wrapUntrustedText("untrusted-engagement-context", fullContext, 20000)
                 + "\n\n[이전 버전 컨텍스트 (있는 경우)]\n"
-                + PromptSanitizer.wrapUntrustedText("untrusted-parent-revision", parentContext, 4000)
+                + PromptSanitizer.wrapUntrustedText("untrusted-parent-revision", parentContext, 10000)
                 + "\n\n[사용자가 제시한 최신 현황 · 질문 · 제약 조건]\n"
                 + "- 집중 검토 옵션 요청: " + PromptSanitizer.sanitizePlainText(safeFocus, 60) + "\n"
-                + PromptSanitizer.wrapUntrustedText("untrusted-user-prompt", maskedUserPrompt, 5000)
+                + PromptSanitizer.wrapUntrustedText("untrusted-user-prompt", maskedUserPrompt, 12000)
                 + "\n\n[참고 가능한 레퍼런스 패턴]\n"
                 + PromptSanitizer.wrapUntrustedText("untrusted-reference-patterns", patternContext, 4000);
 
@@ -259,7 +263,7 @@ public class ArchitectureAgentOrchestrator {
         String criticUserPrompt = "[요구사항 및 제약]\n"
                 + PromptSanitizer.wrapUntrustedText("untrusted-engagement-context", fullContext, 20000)
                 + "\n\n[사용자 현황·질문]\n"
-                + PromptSanitizer.wrapUntrustedText("untrusted-user-prompt", maskedUserPrompt, 5000)
+                + PromptSanitizer.wrapUntrustedText("untrusted-user-prompt", maskedUserPrompt, 12000)
                 + "\n\n[생성된 상세설계서 요약 및 본문 일부]\n"
                 + PromptSanitizer.wrapUntrustedText("untrusted-draft-design", draftSnippet, 6500);
         String criticRaw = callGeminiOrThrow(
@@ -316,14 +320,26 @@ public class ArchitectureAgentOrchestrator {
             ArchitectureRevision revision,
             String question
     ) {
+        return answerRevisionQuestion(engagement, stakeholders, revision, List.of(), null, question);
+    }
+
+    public QaResult answerRevisionQuestion(
+            Engagement engagement,
+            List<Stakeholder> stakeholders,
+            ArchitectureRevision revision,
+            List<ArchitectureQaLog> recentQaLogs,
+            String targetContext,
+            String question
+    ) {
         PrivacyMaskingHelper.MaskingContext maskCtx = privacyMaskingHelper.buildContext(engagement, stakeholders);
         String contextInfo = String.format("""
                 - 고객사: %s / 산업: %s / 과제: %s
                 - 망분리: %s / 클라우드 선호: %s
-                - 현재 아키텍처 버전: v%d
+                - 현재 아키텍처 버전: v%d (%s)
                 - 추천 옵션: %s
                 - 경영진 요약: %s
-                - 상세설계서: %s
+                - 상세설계서(HLD+LLD):
+                %s
                 """,
                 maskCtx.mask(engagement.getClientName()),
                 engagement.getIndustry(),
@@ -331,15 +347,40 @@ public class ArchitectureAgentOrchestrator {
                 engagement.getNetworkPolicy(),
                 engagement.getCloudPreference(),
                 revision.getVersionNo(),
+                maskCtx.mask(nvl(revision.getTitle(), "")),
                 nvl(revision.getRecommendedOption(), "미정"),
                 maskCtx.mask(nvl(revision.getExecutiveSummary(), "")),
-                maskCtx.mask(truncate(nvl(revision.getDetailedDesignMd(), ""), 6000))
+                maskCtx.mask(truncate(nvl(revision.getDetailedDesignMd(), ""), 8000))
         );
 
-        String userPrompt = "[과제 및 현재 아키텍처 컨텍스트]\n"
-                + PromptSanitizer.wrapUntrustedText("untrusted-architecture-context", contextInfo, 10000)
-                + "\n\n[FDE 질문 / 추가 현황]\n"
-                + PromptSanitizer.wrapUntrustedText("untrusted-user-question", maskCtx.mask(question), 5000);
+        String diagramsContext = maskCtx.mask(truncate(nvl(revision.getMermaidDiagramsJson(), "[]"), 6000));
+
+        StringBuilder historyBuilder = new StringBuilder();
+        if (recentQaLogs == null || recentQaLogs.isEmpty()) {
+            historyBuilder.append("이전 질의응답 이력 없음");
+        } else {
+            int turn = 1;
+            for (ArchitectureQaLog qa : recentQaLogs) {
+                historyBuilder.append(String.format("[대화 %d]\nQ: %s\nA: %s\n영향 요약: %s\n\n",
+                        turn++,
+                        maskCtx.mask(truncate(nvl(qa.getQuestion(), ""), 600)),
+                        maskCtx.mask(truncate(nvl(qa.getAnswer(), ""), 1200)),
+                        maskCtx.mask(truncate(nvl(qa.getImpactSummary(), ""), 400))));
+            }
+        }
+
+        String scopedQuestion = (targetContext != null && !targetContext.isBlank())
+                ? "[검토 대상 영역: " + targetContext.trim() + "]\n" + question
+                : question;
+
+        String userPrompt = "[과제 및 현재 아키텍처 상세설계서 컨텍스트]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-architecture-context", contextInfo, 12000)
+                + "\n\n[현재 버전 Mermaid 다이어그램 코드]\n"
+                + PromptSanitizer.wrapUntrustedJson("untrusted-mermaid-diagrams", diagramsContext, 6500)
+                + "\n\n[이전 수정 질의응답 대화 이력 (시간순)]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-qa-history", historyBuilder.toString(), 8000)
+                + "\n\n[FDE 수정 검토 질문 / 추가 현황]\n"
+                + PromptSanitizer.wrapUntrustedText("untrusted-user-question", maskCtx.mask(scopedQuestion), 5000);
 
         String raw = callGeminiOrThrow(QA_SYSTEM_INSTRUCTION, userPrompt, "아키텍처 버전 Q&A");
         JsonNode node = parseJsonOrThrow(raw, "아키텍처 Q&A 응답");
@@ -355,7 +396,7 @@ public class ArchitectureAgentOrchestrator {
                 + "\n\n[선택·추천된 아키텍처 방향 및 옵션 비교 결과]\n"
                 + PromptSanitizer.wrapUntrustedText("untrusted-option-summary", optionSummary, 8000)
                 + "\n\n[사용자 현황 · 질문 · 보완 피드백]\n"
-                + PromptSanitizer.wrapUntrustedText("untrusted-user-feedback", userFeedback, 8000);
+                + PromptSanitizer.wrapUntrustedText("untrusted-user-feedback", userFeedback, 12000);
         String raw = callGeminiOrThrow(
                 STEP2_DESIGN_SYSTEM,
                 step2UserPrompt,
@@ -467,12 +508,13 @@ public class ArchitectureAgentOrchestrator {
     private String buildParentContext(ArchitectureRevision parent, PrivacyMaskingHelper.MaskingContext maskCtx) {
         if (parent == null) return "없음 (최초 버전 v1 생성)";
         return String.format(
-                "이전 버전 v%d (%s)\n- 기존 추천 옵션: %s\n- 기존 경영진 요약: %s\n- 기존 상세설계서 발췌:\n%s",
+                "이전 버전 v%d (%s)\n- 기존 추천 옵션: %s\n- 기존 경영진 요약: %s\n- 기존 상세설계서 발췌:\n%s\n- 기존 Mermaid 다이어그램 코드:\n%s",
                 parent.getVersionNo(),
                 maskCtx.mask(parent.getTitle()),
                 nvl(parent.getRecommendedOption(), ""),
                 maskCtx.mask(nvl(parent.getExecutiveSummary(), "")),
-                maskCtx.mask(truncate(nvl(parent.getDetailedDesignMd(), ""), 2500))
+                maskCtx.mask(truncate(nvl(parent.getDetailedDesignMd(), ""), 5000)),
+                maskCtx.mask(truncate(nvl(parent.getMermaidDiagramsJson(), "[]"), 4000))
         );
     }
 

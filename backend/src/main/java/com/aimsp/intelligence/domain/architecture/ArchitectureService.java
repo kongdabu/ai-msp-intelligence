@@ -76,11 +76,21 @@ public class ArchitectureService {
         String focusOption = normalizeOrDefault(req.focusOption(), "AUTO");
         String triggerType = normalizeOrDefault(req.triggerType(), finalParent == null ? "INITIAL" : "CONTEXT_UPDATE");
 
+        // 단건(sourceQaLogId) 및 복수(sourceQaLogIds) 수정 합의 Q&A ID를 통합 수집한다.
+        Set<Long> sourceQaIds = collectSourceQaIds(req);
+        List<ArchitectureQaLog> sourceQaLogs = sourceQaIds.stream()
+                .map(id -> qaLogRepository.findByIdAndEngagementId(id, engagementId).orElse(null))
+                .filter(Objects::nonNull)
+                .sorted(Comparator.comparing(ArchitectureQaLog::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+
+        String effectiveUserPrompt = resolveEffectiveUserPrompt(req.userPrompt(), finalParent, sourceQaLogs);
+
         ArchitectureAgentOrchestrator.AgentDesignResult result = geminiWorkCoordinator.executeExclusive(
                 "Agentic 아키텍처 상세설계 (과제 #" + engagementId + ")",
                 () -> orchestrator.runAgenticDesign(
                         engagement, stakeholders, meetings, processes, useCases, requirements,
-                        patterns, finalParent, focusOption, req.userPrompt(), progressCallback
+                        patterns, finalParent, focusOption, effectiveUserPrompt, progressCallback
                 )
         );
 
@@ -97,7 +107,7 @@ public class ArchitectureService {
                 : String.format("v%d.0 %s", nextVersion, result.title()));
         rev.setStatus("DRAFT");
         rev.setTriggerType(triggerType);
-        rev.setUserPrompt(req.userPrompt());
+        rev.setUserPrompt(effectiveUserPrompt);
         rev.setFocusOption(focusOption);
         rev.setRecommendedOption(result.recommendedOption());
         rev.setChangeSummary(result.changeSummary());
@@ -112,12 +122,10 @@ public class ArchitectureService {
 
         ArchitectureRevision saved = revisionRepository.save(rev);
 
-        // Q&A에서 승격된 경우 해당 Q&A 로그에 승격 버전 연결
-        if (req.sourceQaLogId() != null) {
-            qaLogRepository.findByIdAndEngagementId(req.sourceQaLogId(), engagementId).ifPresent(qa -> {
-                qa.setPromotedToRevisionId(saved.getId());
-                qaLogRepository.save(qa);
-            });
+        // Q&A 적용 요청으로 생성된 경우 연결된 모든 Q&A 로그에 반영 버전을 일괄 기록한다.
+        for (ArchitectureQaLog qa : sourceQaLogs) {
+            qa.setPromotedToRevisionId(saved.getId());
+            qaLogRepository.save(qa);
         }
 
         // 추출된 ADR 자동 저장
@@ -217,18 +225,75 @@ public class ArchitectureService {
                 .orElseThrow(() -> new IllegalArgumentException("아키텍처 버전을 찾을 수 없습니다: id=" + revisionId));
         List<Stakeholder> stakeholders = stakeholderRepository.findByEngagementIdOrderByCreatedAtAsc(engagementId);
 
+        // 같은 버전의 최근 Q&A 이력(최대 6턴)을 시간순으로 전달해 연속 수정 논의를 지원한다.
+        List<ArchitectureQaLog> recentDesc = qaLogRepository.findByRevisionIdOrderByCreatedAtDesc(revisionId);
+        List<ArchitectureQaLog> recentChronological = new ArrayList<>(
+                recentDesc.subList(0, Math.min(6, recentDesc.size()))
+        );
+        Collections.reverse(recentChronological);
+
+        String targetContext = req.targetContext() != null && !req.targetContext().isBlank()
+                ? req.targetContext().trim()
+                : null;
+
         ArchitectureAgentOrchestrator.QaResult qaResult = geminiWorkCoordinator.executeExclusive(
                 "아키텍처 v" + rev.getVersionNo() + " 질의응답",
-                () -> orchestrator.answerRevisionQuestion(engagement, stakeholders, rev, req.question())
+                () -> orchestrator.answerRevisionQuestion(
+                        engagement, stakeholders, rev, recentChronological, targetContext, req.question()
+                )
         );
+
+        String storedQuestion = targetContext != null
+                ? "[" + targetContext + "] " + req.question().trim()
+                : req.question().trim();
 
         ArchitectureQaLog logEntity = new ArchitectureQaLog();
         logEntity.setEngagementId(engagementId);
         logEntity.setRevisionId(revisionId);
-        logEntity.setQuestion(req.question().trim());
+        logEntity.setQuestion(storedQuestion);
         logEntity.setAnswer(qaResult.answer());
         logEntity.setImpactSummary(qaResult.impactSummary());
         return ArchitectureDto.QaLogResponse.from(qaLogRepository.save(logEntity));
+    }
+
+    private Set<Long> collectSourceQaIds(ArchitectureDto.GenerateRevisionRequest req) {
+        Set<Long> ids = new LinkedHashSet<>();
+        if (req.sourceQaLogId() != null) {
+            ids.add(req.sourceQaLogId());
+        }
+        if (req.sourceQaLogIds() != null) {
+            for (Long id : req.sourceQaLogIds()) {
+                if (id != null) ids.add(id);
+            }
+        }
+        return ids;
+    }
+
+    private String resolveEffectiveUserPrompt(
+            String rawUserPrompt,
+            ArchitectureRevision parent,
+            List<ArchitectureQaLog> sourceQaLogs
+    ) {
+        if (rawUserPrompt != null && !rawUserPrompt.isBlank()) {
+            return rawUserPrompt.trim();
+        }
+        if (sourceQaLogs == null || sourceQaLogs.isEmpty()) {
+            return rawUserPrompt;
+        }
+        StringBuilder sb = new StringBuilder();
+        if (parent != null) {
+            sb.append("[v").append(parent.getVersionNo()).append(" 설계 수정 Q&A 합의사항 적용 요청]\n");
+        } else {
+            sb.append("[설계 수정 Q&A 합의사항 적용 요청]\n");
+        }
+        int idx = 1;
+        for (ArchitectureQaLog qa : sourceQaLogs) {
+            sb.append(idx++).append(". 질문/요청: ").append(qa.getQuestion()).append("\n");
+            if (qa.getImpactSummary() != null && !qa.getImpactSummary().isBlank()) {
+                sb.append("   - 반영 핵심: ").append(qa.getImpactSummary()).append("\n");
+            }
+        }
+        return sb.toString().trim();
     }
 
     // ── ADR 관리 ──────────────────────────────────────────────

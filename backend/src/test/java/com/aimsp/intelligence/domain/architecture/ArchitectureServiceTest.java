@@ -144,4 +144,73 @@ class ArchitectureServiceTest {
         assertThat(cmp.addedLinesSummary()).anyMatch(s -> s.contains("LangGraph"));
         assertThat(cmp.removedLinesSummary()).anyMatch(s -> s.contains("Bedrock"));
     }
+
+    @Test
+    void 복수_QA_합의사항으로_적용_요청하면_연결된_모든_QA가_새_버전에_반영으로_기록된다() {
+        Engagement eng = new Engagement();
+        eng.setId(1L);
+        eng.setClientName("한빛은행");
+        eng.setTitle("AI 여신 플랫폼");
+
+        ArchitectureRevision v1 = new ArchitectureRevision();
+        v1.setId(100L);
+        v1.setEngagementId(1L);
+        v1.setVersionNo(1);
+        v1.setRecommendedOption("GCP_OSS_HYBRID");
+
+        ArchitectureQaLog qa1 = new ArchitectureQaLog();
+        qa1.setId(501L);
+        qa1.setEngagementId(1L);
+        qa1.setRevisionId(100L);
+        qa1.setQuestion("[다이어그램 #1] WAF 노드 추가");
+        qa1.setImpactSummary("WAF 컴포넌트 추가");
+        qa1.setCreatedAt(java.time.LocalDateTime.of(2027, 1, 2, 10, 0));
+
+        ArchitectureQaLog qa2 = new ArchitectureQaLog();
+        qa2.setId(502L);
+        qa2.setEngagementId(1L);
+        qa2.setRevisionId(100L);
+        qa2.setQuestion("[상세설계서] 벡터DB를 Qdrant로 변경");
+        qa2.setImpactSummary("Qdrant HA 3노드 구성");
+        qa2.setCreatedAt(java.time.LocalDateTime.of(2027, 1, 2, 10, 5));
+
+        when(engagementService.findOrThrow(1L)).thenReturn(eng);
+        when(stakeholderRepository.findByEngagementIdOrderByCreatedAtAsc(1L)).thenReturn(List.of());
+        when(meetingRepository.findByEngagementIdOrderByMeetingDateDesc(1L)).thenReturn(List.of());
+        when(processRepository.findByEngagementIdOrderByStepOrderAscCreatedAtAsc(1L)).thenReturn(List.of());
+        when(useCaseRepository.findByEngagementIdOrderByBusinessValueScoreDescFeasibilityScoreDescCreatedAtDesc(1L))
+                .thenReturn(List.of());
+        when(requirementRepository.findByEngagementIdOrderByReqTypeAscReqCodeAsc(1L)).thenReturn(List.of());
+        when(patternRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of());
+        when(revisionRepository.findByIdAndEngagementId(100L, 1L)).thenReturn(Optional.of(v1));
+        when(revisionRepository.findTopByEngagementIdOrderByVersionNoDesc(1L)).thenReturn(Optional.of(v1));
+        when(qaLogRepository.findByIdAndEngagementId(501L, 1L)).thenReturn(Optional.of(qa1));
+        when(qaLogRepository.findByIdAndEngagementId(502L, 1L)).thenReturn(Optional.of(qa2));
+        when(orchestrator.runAgenticDesign(any(), any(), any(), any(), any(), any(), any(), eq(v1), eq("GCP_OSS_HYBRID"),
+                argThat(prompt -> prompt != null && prompt.contains("WAF 노드 추가") && prompt.contains("Qdrant")), any()))
+                .thenReturn(new ArchitectureAgentOrchestrator.AgentDesignResult(
+                        "WAF 및 Qdrant 반영 개정안", "GCP_OSS_HYBRID", "WAF·Qdrant 반영", "요약",
+                        "[]", "## 1. 개정안", "[]", "{}", "{}", "[]", "[]", List.of()
+                ));
+        when(orchestrator.parseListMap(any())).thenReturn(List.of());
+        when(revisionRepository.save(any(ArchitectureRevision.class))).thenAnswer(inv -> {
+            ArchitectureRevision r = inv.getArgument(0);
+            r.setId(200L);
+            return r;
+        });
+
+        ArchitectureDto.RevisionResponse v2 = service.generateNewRevision(
+                1L,
+                new ArchitectureDto.GenerateRevisionRequest(
+                        100L, "QUESTION", "GCP_OSS_HYBRID", null, null, null, List.of(501L, 502L)
+                ),
+                (s, p) -> {}
+        );
+
+        assertThat(v2.versionNo()).isEqualTo(2);
+        assertThat(qa1.getPromotedToRevisionId()).isEqualTo(200L);
+        assertThat(qa2.getPromotedToRevisionId()).isEqualTo(200L);
+        verify(qaLogRepository).save(qa1);
+        verify(qaLogRepository).save(qa2);
+    }
 }
