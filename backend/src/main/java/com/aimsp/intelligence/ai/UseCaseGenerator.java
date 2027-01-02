@@ -127,7 +127,7 @@ public class UseCaseGenerator {
                 + "\n\n[미팅에서 식별된 Pain Point 및 요구사항 후보]\n"
                 + PromptSanitizer.wrapUntrustedText("untrusted-meeting-findings", meetingText.toString(), 12000);
 
-        String response = geminiApiClient.call(SYSTEM_INSTRUCTION, userPrompt);
+        String response = geminiApiClient.callForFde(SYSTEM_INSTRUCTION, userPrompt);
         if (response == null || response.isBlank()) {
             throw new AiApiUnavailableException("Gemini AX 유스케이스 도출 응답을 받지 못했습니다.");
         }

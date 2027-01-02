@@ -35,21 +35,63 @@ class PromptSecurityTest {
     }
 
     @Test
-    void GeminiApiClient는_systemInstruction과_contents를_분리해_직렬화한다() throws Exception {
+    void 기본_도메인_라우팅은_FDE는_OpenRouter_시장인텔리전스는_Gemini로_분리된다() throws Exception {
         AppConfig appConfig = new AppConfig();
+        ReflectionTestUtils.setField(appConfig, "openRouterMaxTokens", 2048);
         ReflectionTestUtils.setField(appConfig, "maxTokens", 2048);
         ObjectMapper mapper = new ObjectMapper();
         GeminiApiClient client = new GeminiApiClient(appConfig, mapper);
 
-        String body = client.buildRequestBody("시스템 규칙입니다.", "<untrusted-data>사용자 입력</untrusted-data>");
-        JsonNode root = mapper.readTree(body);
+        assertThat(client.resolveFdeProvider()).isEqualTo(GeminiApiClient.Provider.OPENROUTER);
+        assertThat(client.resolveIntelligenceProvider()).isEqualTo(GeminiApiClient.Provider.GEMINI);
 
-        assertThat(root.path("systemInstruction").path("parts").get(0).path("text").asText())
+        String openRouterBody = client.buildRequestBody(
+                client.resolveFdeProvider(), "시스템 규칙입니다.", "<untrusted-data>사용자 입력</untrusted-data>");
+        JsonNode orRoot = mapper.readTree(openRouterBody);
+
+        assertThat(orRoot.path("model").asText()).isEqualTo("deepseek/deepseek-v4.1-flash-1214");
+        assertThat(orRoot.path("messages").get(0).path("role").asText()).isEqualTo("system");
+        assertThat(orRoot.path("messages").get(0).path("content").asText()).isEqualTo("시스템 규칙입니다.");
+        assertThat(orRoot.path("messages").get(1).path("role").asText()).isEqualTo("user");
+        assertThat(orRoot.path("messages").get(1).path("content").asText()).isEqualTo("<untrusted-data>사용자 입력</untrusted-data>");
+        assertThat(orRoot.path("max_tokens").asInt()).isEqualTo(2048);
+        assertThat(orRoot.path("response_format").path("type").asText()).isEqualTo("json_object");
+
+        String geminiBody = client.buildRequestBody(
+                client.resolveIntelligenceProvider(), "시스템 규칙입니다.", "<untrusted-data>기사 입력</untrusted-data>");
+        JsonNode gemRoot = mapper.readTree(geminiBody);
+
+        assertThat(gemRoot.path("systemInstruction").path("parts").get(0).path("text").asText())
                 .isEqualTo("시스템 규칙입니다.");
-        assertThat(root.path("contents").get(0).path("role").asText()).isEqualTo("user");
-        assertThat(root.path("contents").get(0).path("parts").get(0).path("text").asText())
-                .isEqualTo("<untrusted-data>사용자 입력</untrusted-data>");
-        assertThat(root.path("generationConfig").path("responseMimeType").asText())
+        assertThat(gemRoot.path("contents").get(0).path("role").asText()).isEqualTo("user");
+        assertThat(gemRoot.path("contents").get(0).path("parts").get(0).path("text").asText())
+                .isEqualTo("<untrusted-data>기사 입력</untrusted-data>");
+        assertThat(gemRoot.path("generationConfig").path("responseMimeType").asText())
                 .isEqualTo("application/json");
+    }
+
+    @Test
+    void OpenRouter_응답의_think_태그와_코드_펜스를_정규화해_순수_JSON을_추출한다() throws Exception {
+        AppConfig appConfig = new AppConfig();
+        ObjectMapper mapper = new ObjectMapper();
+        GeminiApiClient client = new GeminiApiClient(appConfig, mapper);
+
+        String rawOpenRouterResponse = """
+                {
+                  "choices": [
+                    {
+                      "message": {
+                        "role": "assistant",
+                        "content": "<think>내부 추론 내용</think>\\n```json\\n{\\"summary\\":\\"테스트 요약\\",\\"relevanceScore\\":90}\\n```"
+                      }
+                    }
+                  ]
+                }
+                """;
+
+        String extracted = GeminiApiClient.normalizeJsonResponse(client.extractOpenRouterText(rawOpenRouterResponse));
+        JsonNode parsed = mapper.readTree(extracted);
+        assertThat(parsed.path("summary").asText()).isEqualTo("테스트 요약");
+        assertThat(parsed.path("relevanceScore").asInt()).isEqualTo(90);
     }
 }

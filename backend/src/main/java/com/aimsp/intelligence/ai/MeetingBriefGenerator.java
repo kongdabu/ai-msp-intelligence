@@ -117,7 +117,7 @@ public class MeetingBriefGenerator {
                 + "\n\n[참고 가능한 최근 AI 산업 동향 (외부 Radar 신호)]\n"
                 + PromptSanitizer.wrapUntrustedText("untrusted-external-radar-signals", radarText.toString(), 4000);
 
-        String response = geminiApiClient.call(SYSTEM_INSTRUCTION, userPrompt);
+        String response = geminiApiClient.callForFde(SYSTEM_INSTRUCTION, userPrompt);
         if (response == null || response.isBlank()) {
             throw new AiApiUnavailableException("Gemini 미팅 준비 브리프 생성 응답을 받지 못했습니다.");
         }

@@ -85,7 +85,7 @@ public class MeetingNoteAnalyzer {
                 + "\n\n[미팅 메모 원문]\n"
                 + PromptSanitizer.wrapUntrustedText("untrusted-meeting-notes", maskCtx.mask(meeting.getRawNotes()), 30000);
 
-        String response = geminiApiClient.call(SYSTEM_INSTRUCTION, userPrompt);
+        String response = geminiApiClient.callForFde(SYSTEM_INSTRUCTION, userPrompt);
         if (response == null || response.isBlank()) {
             throw new AiApiUnavailableException("Gemini 미팅 메모 분석 응답을 받지 못했습니다.");
         }

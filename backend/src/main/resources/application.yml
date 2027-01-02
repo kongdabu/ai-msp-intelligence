@@ -44,12 +44,24 @@ server:
   forward-headers-strategy: native
 
 app:
+  llm:
+    fde-provider: ${FDE_LLM_PROVIDER:openrouter}
+    intelligence-provider: ${INTELLIGENCE_LLM_PROVIDER:gemini}
+    openrouter:
+      api-key: ${OPENROUTER_API_KEY:}
+      api-url: ${OPENROUTER_API_URL:https://openrouter.ai/api/v1/chat/completions}
+      key-check-url: ${OPENROUTER_KEY_CHECK_URL:https://openrouter.ai/api/v1/key}
+      model: ${OPENROUTER_MODEL:deepseek/deepseek-v4.1-flash-1214}
+      max-tokens: ${OPENROUTER_MAX_TOKENS:4096}
+      rate-limit-ms: ${OPENROUTER_RATE_LIMIT_MS:2000}
+      referer: ${OPENROUTER_REFERER:https://ai-msp-intelligence.vercel.app}
+      app-title: ${OPENROUTER_APP_TITLE:AI MSP Intelligence}
   gemini:
     api-key: ${GEMINI_API_KEY:}
     api-url: https://generativelanguage.googleapis.com/v1beta/models
     model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
-    max-tokens: 4096
-    rate-limit-ms: ${GEMINI_RATE_LIMIT_MS:10000}  # API 요금제 한도에 맞춰 환경변수로 조정
+    max-tokens: ${GEMINI_MAX_TOKENS:4096}
+    rate-limit-ms: ${GEMINI_RATE_LIMIT_MS:10000}  # Gemini API 요금제 한도에 맞춰 환경변수로 조정
     article-analysis-per-run: ${GEMINI_ARTICLE_ANALYSIS_PER_RUN:5}
     radar-analysis-per-run: ${GEMINI_RADAR_ANALYSIS_PER_RUN:3}
   crawl:

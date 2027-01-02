@@ -365,9 +365,9 @@ public class ArchitectureAgentOrchestrator {
     }
 
     private String callGeminiOrThrow(String systemInstruction, String userPrompt, String stepLabel) {
-        String response = geminiApiClient.call(systemInstruction, userPrompt);
+        String response = geminiApiClient.callForFde(systemInstruction, userPrompt);
         if (response == null || response.isBlank()) {
-            throw new AiApiUnavailableException("Gemini " + stepLabel + " 응답을 받지 못했습니다.");
+            throw new AiApiUnavailableException("FDE LLM " + stepLabel + " 응답을 받지 못했습니다.");
         }
         return response;
     }

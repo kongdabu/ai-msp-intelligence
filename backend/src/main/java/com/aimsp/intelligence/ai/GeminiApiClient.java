@@ -3,21 +3,81 @@ package com.aimsp.intelligence.ai;
 import com.aimsp.intelligence.config.AppConfig;
 import com.aimsp.intelligence.exception.AiApiUnavailableException;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.*;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
 
+/**
+ * 도메인별 외부 LLM 라우팅 클라이언트.
+ * - FDE Workbench (callForFde): 기본 OpenRouter (deepseek/deepseek-v4.1-flash-1214)
+ * - 시장 인텔리전스 (call / callForIntelligence): 기본 Google Gemini API (gemini-3.5-flash-lite)
+ * 각 제공자별로 독립된 Rate Limit·공용 쿨다운 상태를 관리하면서 인터럽트·예외 계약을 일관되게 보존한다.
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class GeminiApiClient {
+
+    public enum Provider {
+        OPENROUTER("OpenRouter"),
+        GEMINI("Gemini");
+
+        private final String label;
+
+        Provider(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public static Provider fromConfig(String raw, Provider defaultProvider) {
+            if (raw == null || raw.isBlank()) {
+                return defaultProvider;
+            }
+            if ("openrouter".equalsIgnoreCase(raw.trim())) {
+                return OPENROUTER;
+            }
+            if ("gemini".equalsIgnoreCase(raw.trim())) {
+                return GEMINI;
+            }
+            return defaultProvider;
+        }
+    }
+
+    private static final class ProviderRateState {
+        private final AtomicLong lastCallTime = new AtomicLong(0);
+        private final AtomicLong cooldownUntil = new AtomicLong(0);
+
+        synchronized void waitForPermit(String providerLabel, long rateLimitMs) throws InterruptedException {
+            long now = System.currentTimeMillis();
+            long rateLimitAt = lastCallTime.get() + Math.max(0L, rateLimitMs);
+            long permittedAt = Math.max(rateLimitAt, cooldownUntil.get());
+            if (now < permittedAt) {
+                long waitMs = permittedAt - now;
+                log.info("{} API 공용 대기 적용: {}ms", providerLabel, waitMs);
+                Thread.sleep(waitMs);
+            }
+            lastCallTime.set(System.currentTimeMillis());
+        }
+
+        void extendCooldown(long delayMs, long rateLimitMs) {
+            long nextAllowedAt = System.currentTimeMillis() + Math.max(delayMs, Math.max(0L, rateLimitMs));
+            cooldownUntil.accumulateAndGet(nextAllowedAt, Math::max);
+        }
+    }
 
     private final AppConfig appConfig;
     private final ObjectMapper objectMapper;
@@ -26,8 +86,11 @@ public class GeminiApiClient {
     // 429·503은 즉시 재시도하지 않고 공용 대기열의 다음 실행으로 넘긴다.
     private static final int MAX_RETRIES = 1;
     private static final long DEFAULT_RETRY_DELAY_MS = 30000; // 30초
-    private final AtomicLong lastCallTime = new AtomicLong(0);
-    private final AtomicLong cooldownUntil = new AtomicLong(0);
+    private static final Pattern THINK_BLOCK_PATTERN = Pattern.compile("(?is)<think>.*?</think>");
+    private static final Pattern CODE_FENCE_START = Pattern.compile("^```(?:json)?\\s*\\r?\\n?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CODE_FENCE_END = Pattern.compile("\\r?\\n?```\\s*$");
+
+    private final Map<Provider, ProviderRateState> rateStates = createRateStates();
 
     private final OkHttpClient client = new OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
@@ -35,60 +98,133 @@ public class GeminiApiClient {
             .writeTimeout(30, TimeUnit.SECONDS)
             .build();
 
+    private static Map<Provider, ProviderRateState> createRateStates() {
+        Map<Provider, ProviderRateState> map = new EnumMap<>(Provider.class);
+        for (Provider p : Provider.values()) {
+            map.put(p, new ProviderRateState());
+        }
+        return map;
+    }
+
+    public Provider resolveFdeProvider() {
+        return Provider.fromConfig(appConfig.getFdeLlmProvider(), Provider.OPENROUTER);
+    }
+
+    public Provider resolveIntelligenceProvider() {
+        return Provider.fromConfig(appConfig.getIntelligenceLlmProvider(), Provider.GEMINI);
+    }
+
     /**
-     * Gemini API 헬스체크 - GET /models/{model} (토큰 소비 없음)
+     * 시장 인텔리전스 기본 제공자(Gemini) 헬스체크 (토큰 소비 없음).
      */
     public boolean isAvailable() {
-        String healthUrl = appConfig.getGeminiApiUrl() + "/" + appConfig.getGeminiModel();
-        Request request = new Request.Builder()
-                .url(healthUrl)
-                .header("x-goog-api-key", appConfig.getGeminiApiKey())
-                .get()
-                .build();
+        return isAvailable(resolveIntelligenceProvider());
+    }
+
+    /**
+     * 지정 LLM 제공자 헬스체크 (토큰 소비 없음).
+     */
+    public boolean isAvailable(Provider provider) {
+        boolean openRouter = provider == Provider.OPENROUTER;
+        String apiKey = openRouter ? appConfig.getOpenRouterApiKey() : appConfig.getGeminiApiKey();
+        if (apiKey == null || apiKey.isBlank()) {
+            log.warn("{} API 키가 설정되지 않았습니다.", provider.label());
+            return false;
+        }
+
+        Request request = openRouter
+                ? new Request.Builder()
+                        .url(appConfig.getOpenRouterKeyCheckUrl())
+                        .header("Authorization", "Bearer " + apiKey)
+                        .get()
+                        .build()
+                : new Request.Builder()
+                        .url(appConfig.getGeminiApiUrl() + "/" + appConfig.getGeminiModel())
+                        .header("x-goog-api-key", apiKey)
+                        .get()
+                        .build();
+
         try (Response response = client.newCall(request).execute()) {
             boolean ok = response.isSuccessful();
-            log.info("Gemini API 헬스체크: {} (HTTP {})", ok ? "정상" : "비정상", response.code());
+            log.info("{} API 헬스체크: {} (HTTP {})", provider.label(), ok ? "정상" : "비정상", response.code());
             return ok;
         } catch (Exception e) {
-            log.error("Gemini API 헬스체크 실패: {}", maskKey(e.getMessage()));
+            log.error("{} API 헬스체크 실패: {}", provider.label(), maskKey(e.getMessage()));
             return false;
         }
     }
 
     /**
-     * Gemini API 호출 - 단일 텍스트 프롬프트 (기존 호환용)
-     * responseMimeType: application/json 으로 JSON 응답 강제
+     * 시장 인텔리전스용 기본 호출 (단일 프롬프트 호환용).
      */
     public String call(String prompt) {
-        return call(null, prompt);
+        return callForIntelligence(null, prompt);
     }
 
     /**
-     * Gemini API 호출 - 시스템 지시(systemInstruction)와 사용자 데이터를 구조적으로 분리하여 호출한다.
-     * responseMimeType: application/json 으로 JSON 응답 강제
+     * 시장 인텔리전스용 호출 (기본: Google Gemini API).
      */
     public String call(String systemInstruction, String userPrompt) {
-        String requestBody = buildRequestBody(systemInstruction, userPrompt);
+        return callForIntelligence(systemInstruction, userPrompt);
+    }
+
+    /**
+     * 시장 인텔리전스(기사 요약·Radar·인사이트·트렌드·데일리 브리핑)용 호출.
+     */
+    public String callForIntelligence(String systemInstruction, String userPrompt) {
+        return callWithProvider(resolveIntelligenceProvider(), systemInstruction, userPrompt);
+    }
+
+    /**
+     * FDE Workbench(미팅 브리프·메모 분석·유스케이스·요구사항·아키텍처 상세설계/Q&A)용 호출.
+     */
+    public String callForFde(String systemInstruction, String userPrompt) {
+        return callWithProvider(resolveFdeProvider(), systemInstruction, userPrompt);
+    }
+
+    public String callWithProvider(Provider provider, String systemInstruction, String userPrompt) {
+        boolean openRouter = provider == Provider.OPENROUTER;
+        String apiKey = openRouter ? appConfig.getOpenRouterApiKey() : appConfig.getGeminiApiKey();
+        if (apiKey == null || apiKey.isBlank()) {
+            log.error("{} API 키가 설정되지 않아 호출을 중단합니다.", provider.label());
+            throw new AiApiUnavailableException(provider.label() + " API 키가 설정되지 않았습니다.");
+        }
+
+        String requestBody = buildRequestBody(provider, systemInstruction, userPrompt);
         if (requestBody == null) return null;
 
-        String apiUrl = appConfig.getGeminiApiUrl() + "/" + appConfig.getGeminiModel()
-                + ":generateContent";
+        String apiUrl = openRouter
+                ? appConfig.getOpenRouterApiUrl()
+                : appConfig.getGeminiApiUrl() + "/" + appConfig.getGeminiModel() + ":generateContent";
+        long rateLimitMs = openRouter ? appConfig.getOpenRouterRateLimitMs() : appConfig.getRateLimitMs();
+        ProviderRateState rateState = rateStates.get(provider);
 
         for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
             try {
-                waitForPermit();
-                Request request = new Request.Builder()
+                rateState.waitForPermit(provider.label(), rateLimitMs);
+                Request.Builder requestBuilder = new Request.Builder()
                         .url(apiUrl)
                         .post(RequestBody.create(requestBody, JSON))
-                        .header("content-type", "application/json")
-                        .header("x-goog-api-key", appConfig.getGeminiApiKey())
-                        .build();
+                        .header("Content-Type", "application/json");
 
-                try (Response response = client.newCall(request).execute()) {
+                if (openRouter) {
+                    requestBuilder.header("Authorization", "Bearer " + apiKey);
+                    if (appConfig.getOpenRouterReferer() != null && !appConfig.getOpenRouterReferer().isBlank()) {
+                        requestBuilder.header("HTTP-Referer", appConfig.getOpenRouterReferer());
+                    }
+                    if (appConfig.getOpenRouterAppTitle() != null && !appConfig.getOpenRouterAppTitle().isBlank()) {
+                        requestBuilder.header("X-Title", appConfig.getOpenRouterAppTitle());
+                    }
+                } else {
+                    requestBuilder.header("x-goog-api-key", apiKey);
+                }
+
+                try (Response response = client.newCall(requestBuilder.build()).execute()) {
                     if (response.code() == 429) {
                         long retryDelayMs = parseRetryDelay(response);
-                        log.warn("Gemini API Rate Limit(429) - {}ms 후 재시도 ({}/{})", retryDelayMs, attempt, MAX_RETRIES);
-                        extendCooldown(retryDelayMs);
+                        log.warn("{} API Rate Limit(429) - {}ms 후 재시도 ({}/{})",
+                                provider.label(), retryDelayMs, attempt, MAX_RETRIES);
+                        rateState.extendCooldown(retryDelayMs, rateLimitMs);
                         if (attempt < MAX_RETRIES) {
                             continue;
                         }
@@ -96,77 +232,80 @@ public class GeminiApiClient {
                     }
                     if (response.code() == 503) {
                         long waitMs = 30000L * attempt; // 지수 백오프: 1차 30초, 2차 60초, 3차 90초
-                        log.warn("Gemini API 일시적 과부하(503) - {}초 후 재시도 ({}/{})", waitMs / 1000, attempt, MAX_RETRIES);
-                        extendCooldown(waitMs);
+                        log.warn("{} API 일시적 과부하(503) - {}초 후 재시도 ({}/{})",
+                                provider.label(), waitMs / 1000, attempt, MAX_RETRIES);
+                        rateState.extendCooldown(waitMs, rateLimitMs);
                         if (attempt < MAX_RETRIES) continue;
                         throw new AiApiUnavailableException();
                     }
                     if (response.code() >= 500) {
-                        log.error("Gemini API 서버 오류 (HTTP {}): 작업 중단", response.code());
+                        log.error("{} API 서버 오류 (HTTP {}): 작업 중단", provider.label(), response.code());
                         throw new AiApiUnavailableException();
                     }
                     if (!response.isSuccessful()) {
                         String errBody = response.body() != null ? response.body().string() : "(no body)";
-                        log.error("Gemini API 오류: {} {} | body: {}", response.code(), response.message(), errBody);
+                        log.error("{} API 오류: {} {} | body: {}",
+                                provider.label(), response.code(), response.message(), maskKey(errBody));
                         return null;
                     }
                     String responseBody = response.body() != null ? response.body().string() : null;
                     if (responseBody == null) return null;
 
-                    JsonNode jsonNode = objectMapper.readTree(responseBody);
-                    JsonNode candidates = jsonNode.path("candidates");
-                    if (candidates.isMissingNode() || !candidates.isArray() || candidates.isEmpty()) {
-                        log.error("Gemini API가 빈 후보군(candidates)을 반환했습니다. (검열 또는 모델 오류 의심)");
-                        return null;
-                    }
-                    JsonNode candidate = candidates.get(0);
-                    if (candidate == null) return null;
-
-                    JsonNode parts = candidate.path("content").path("parts");
-                    if (parts.isMissingNode() || !parts.isArray() || parts.isEmpty()) {
-                        return null;
-                    }
-                    JsonNode part = parts.get(0);
-                    if (part == null) return null;
-
-                    return part.path("text").asText();
+                    String rawText = openRouter
+                            ? extractOpenRouterText(responseBody)
+                            : extractGeminiText(responseBody);
+                    return normalizeJsonResponse(rawText);
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                log.warn("Gemini API 호출 중단 - 재시도하지 않음 (스레드 인터럽트)");
+                log.warn("{} API 호출 중단 - 재시도하지 않음 (스레드 인터럽트)", provider.label());
                 return null;
             } catch (IOException e) {
                 if (Thread.currentThread().isInterrupted()
                         || (e.getMessage() != null && e.getMessage().toLowerCase().contains("interrupted"))) {
                     Thread.currentThread().interrupt();
-                    log.warn("Gemini API 호출 중단 - 요청 스레드가 인터럽트됨: {}", maskKey(e.getMessage()));
+                    log.warn("{} API 호출 중단 - 요청 스레드가 인터럽트됨: {}", provider.label(), maskKey(e.getMessage()));
                     return null;
                 }
-                log.error("Gemini API 호출 실패: {}", maskKey(e.getMessage()));
+                log.error("{} API 호출 실패: {}", provider.label(), maskKey(e.getMessage()));
                 return null;
             }
         }
         return null;
     }
 
-    private synchronized void waitForPermit() throws InterruptedException {
-        long now = System.currentTimeMillis();
-        long rateLimitAt = lastCallTime.get() + appConfig.getRateLimitMs();
-        long permittedAt = Math.max(rateLimitAt, cooldownUntil.get());
-        if (now < permittedAt) {
-            long waitMs = permittedAt - now;
-            log.info("Gemini API 공용 대기 적용: {}ms", waitMs);
-            Thread.sleep(waitMs);
+    String buildRequestBody(Provider provider, String systemInstruction, String userPrompt) {
+        return provider == Provider.OPENROUTER
+                ? buildOpenRouterRequestBody(systemInstruction, userPrompt)
+                : buildGeminiRequestBody(systemInstruction, userPrompt);
+    }
+
+    private String buildOpenRouterRequestBody(String systemInstruction, String userPrompt) {
+        try {
+            ObjectNode root = objectMapper.createObjectNode();
+            root.put("model", appConfig.getOpenRouterModel());
+
+            ArrayNode messages = objectMapper.createArrayNode();
+            if (systemInstruction != null && !systemInstruction.isBlank()) {
+                messages.add(objectMapper.createObjectNode()
+                        .put("role", "system")
+                        .put("content", systemInstruction));
+            }
+            messages.add(objectMapper.createObjectNode()
+                    .put("role", "user")
+                    .put("content", userPrompt != null ? userPrompt : ""));
+            root.set("messages", messages);
+
+            root.put("max_tokens", appConfig.getOpenRouterMaxTokens());
+            root.set("response_format", objectMapper.createObjectNode().put("type", "json_object"));
+            return objectMapper.writeValueAsString(root);
+        } catch (IOException e) {
+            log.error("OpenRouter 요청 바디 생성 실패: {}", e.getMessage());
+            return null;
         }
-        lastCallTime.set(System.currentTimeMillis());
     }
 
-    private void extendCooldown(long delayMs) {
-        long nextAllowedAt = System.currentTimeMillis() + Math.max(delayMs, appConfig.getRateLimitMs());
-        cooldownUntil.accumulateAndGet(nextAllowedAt, Math::max);
-    }
-
-    String buildRequestBody(String systemInstruction, String userPrompt) {
+    private String buildGeminiRequestBody(String systemInstruction, String userPrompt) {
         try {
             ObjectNode root = objectMapper.createObjectNode();
             if (systemInstruction != null && !systemInstruction.isBlank()) {
@@ -193,12 +332,80 @@ public class GeminiApiClient {
         }
     }
 
+    String extractOpenRouterText(String responseBody) throws IOException {
+        JsonNode jsonNode = objectMapper.readTree(responseBody);
+        JsonNode choices = jsonNode.path("choices");
+        if (choices.isMissingNode() || !choices.isArray() || choices.isEmpty()) {
+            log.error("OpenRouter API가 빈 choices를 반환했습니다.");
+            return null;
+        }
+        JsonNode message = choices.get(0).path("message");
+        JsonNode contentNode = message.path("content");
+        if (contentNode.isMissingNode() || contentNode.isNull()) {
+            return null;
+        }
+        if (contentNode.isTextual()) {
+            return contentNode.asText();
+        }
+        if (contentNode.isArray()) {
+            StringBuilder sb = new StringBuilder();
+            for (JsonNode part : contentNode) {
+                if (part.has("text")) {
+                    sb.append(part.path("text").asText());
+                }
+            }
+            return sb.toString();
+        }
+        return contentNode.asText();
+    }
+
+    private String extractGeminiText(String responseBody) throws IOException {
+        JsonNode jsonNode = objectMapper.readTree(responseBody);
+        JsonNode candidates = jsonNode.path("candidates");
+        if (candidates.isMissingNode() || !candidates.isArray() || candidates.isEmpty()) {
+            log.error("Gemini API가 빈 후보군(candidates)을 반환했습니다. (검열 또는 모델 오류 의심)");
+            return null;
+        }
+        JsonNode candidate = candidates.get(0);
+        if (candidate == null) return null;
+
+        JsonNode parts = candidate.path("content").path("parts");
+        if (parts.isMissingNode() || !parts.isArray() || parts.isEmpty()) {
+            return null;
+        }
+        JsonNode part = parts.get(0);
+        if (part == null) return null;
+
+        return part.path("text").asText();
+    }
+
+    /**
+     * DeepSeek 등 일부 모델이 JSON 외곽에 <think> 태그나 ```json 마크다운 코드 펜스를 포함하는 경우
+     * 파서 호환을 위해 순수 JSON 본문만 안전하게 추출한다.
+     */
+    static String normalizeJsonResponse(String rawText) {
+        if (rawText == null) return null;
+        String cleaned = THINK_BLOCK_PATTERN.matcher(rawText).replaceAll("").trim();
+        cleaned = CODE_FENCE_START.matcher(cleaned).replaceFirst("");
+        cleaned = CODE_FENCE_END.matcher(cleaned).replaceFirst("").trim();
+        return cleaned;
+    }
+
     private static String maskKey(String msg) {
         if (msg == null) return "(null)";
-        return msg.replaceAll("key=[^&\\s\"]+", "key=***");
+        return msg
+                .replaceAll("key=[^&\\s\"]+", "key=***")
+                .replaceAll("Bearer\\s+[A-Za-z0-9._-]+", "Bearer ***");
     }
 
     private long parseRetryDelay(Response response) {
+        String retryAfterHeader = response.header("Retry-After");
+        if (retryAfterHeader != null && !retryAfterHeader.isBlank()) {
+            try {
+                return Long.parseLong(retryAfterHeader.trim()) * 1000L;
+            } catch (NumberFormatException ignored) {
+            }
+        }
         try {
             String body = response.body() != null ? response.body().string() : null;
             if (body == null) return DEFAULT_RETRY_DELAY_MS;
@@ -210,7 +417,8 @@ public class GeminiApiClient {
                     return Long.parseLong(delayStr) * 1000L;
                 }
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
         return DEFAULT_RETRY_DELAY_MS;
     }
 }

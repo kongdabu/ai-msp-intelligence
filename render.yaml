@@ -14,8 +14,16 @@ services:
         sync: false   # postgres
       - key: DB_PASSWORD
         sync: false   # Supabase DB 비밀번호
+      - key: FDE_LLM_PROVIDER
+        value: openrouter
+      - key: INTELLIGENCE_LLM_PROVIDER
+        value: gemini
+      - key: OPENROUTER_API_KEY
+        sync: false   # FDE Workbench용 OpenRouter API 키 (Render 대시보드에서 직접 입력)
+      - key: OPENROUTER_MODEL
+        value: deepseek/deepseek-v4.1-flash-1214
       - key: GEMINI_API_KEY
-        sync: false   # Render 대시보드에서 직접 입력
+        sync: false   # 시장 인텔리전스(Radar·기사요약·인사이트·트렌드·데일리 브리핑)용 Gemini API 키
       - key: API_SECRET_TOKEN
         sync: false   # MCP 연동 및 운영(prod) 프로필 필수 인증 토큰
       - key: GOOGLE_CLIENT_ID

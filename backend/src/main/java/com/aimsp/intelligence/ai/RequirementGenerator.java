@@ -120,7 +120,7 @@ public class RequirementGenerator {
                 + "\n\n[미팅에서 나온 요구사항 후보]\n"
                 + PromptSanitizer.wrapUntrustedText("untrusted-meeting-requirements", reqCandText.toString(), 10000);
 
-        String response = geminiApiClient.call(SYSTEM_INSTRUCTION, userPrompt);
+        String response = geminiApiClient.callForFde(SYSTEM_INSTRUCTION, userPrompt);
         if (response == null || response.isBlank()) {
             throw new AiApiUnavailableException("Gemini 요구사항 초안 생성 응답을 받지 못했습니다.");
         }
